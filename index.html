@@ -514,11 +514,9 @@
 #gmBack{display:none!important}
 #gmMenuBtn{position:absolute;top:10px;left:10px;width:46px;height:46px;background:#b8b8b8;border:3px solid #000;padding:0;z-index:99;display:flex;flex-direction:column;justify-content:space-evenly;align-items:center;border-radius:2px}
 #gmMenuBtn i{display:block;width:64%;height:6px;background:#000}
-#gmOv{position:absolute;inset:0;z-index:200;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;touch-action:none;-webkit-user-select:none;user-select:none}
 #gmPanel{position:relative;width:min(86vw,360px);height:min(92%,500px);border:4px solid #000;border-radius:6px;background:linear-gradient(#5a5a5a 0,#5a5a5a 22%,#b0b0b0 45%,#b0b0b0 62%,#5a5a5a 85%);font-family:Arial,sans-serif;color:#000;overflow:hidden}
 #gmPanel.ask{background:#7f7f7f;border-width:2px;border-radius:2px}
 #gmMain,#gmAsk{position:absolute;inset:0;padding:12px 16px;display:flex;flex-direction:column;align-items:stretch;box-sizing:border-box}
-#gmX{width:58px;height:34px;background:#f00;border:4px solid #000;border-radius:3px;font:900 22px Arial;line-height:1;padding:0;color:#000;align-self:flex-start;flex:none}
 .gmT{font:700 clamp(22px,5vh,34px) Arial,sans-serif;text-align:center;margin:8px 0 12px}
 .gmB{background:#b0b0b0;border:2px solid #000;font:700 clamp(17px,3.4vh,26px) Arial,sans-serif;padding:clamp(8px,2.2vh,18px) 4px;margin-bottom:clamp(8px,2vh,14px);color:#000;flex:none}
 .gmS{background:#555;border:2px solid #000;padding:5px 10px 9px;margin-top:6px;flex:none}
@@ -531,6 +529,23 @@
 .gmYN{margin-top:auto;margin-bottom:22%;display:flex;gap:14px}
 .gmYN button{flex:1;height:clamp(48px,11vh,76px);border:2px solid #000;font:700 clamp(18px,3.4vh,24px) Arial,sans-serif;color:#000;background:#7f7f7f}
 #gmYes{background:#fda800!important}
+#gmOv{position:absolute;inset:0;z-index:200;background:rgba(0,0,0,0);display:none;align-items:center;justify-content:center;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;transition:background .28s ease}
+#gmOv.open{background:rgba(0,0,0,.55)}
+#gmOv #gmPanel{width:min(92vw,780px);height:min(86%,533px);border:3px solid #000;border-radius:2px;background:#595959;transform:translateY(100vh);transition:transform .28s cubic-bezier(.2,.8,.3,1)}
+#gmOv.open #gmPanel{transform:none}
+#gmOv #gmMain{padding:0}
+#gmTabs{display:flex;flex:none;border-bottom:4px solid #000}
+#gmTabs button{flex:1;height:clamp(42px,12vh,66px);background:#868686;border:0;border-radius:0;color:#000;font:700 clamp(17px,3.6vh,26px) -apple-system,Arial,sans-serif}
+#gmTabs button+button{border-left:4px solid #000}
+#gmTabs button:not(.on){filter:brightness(.82)}
+.gmPage{flex:1;min-height:0;overflow-y:auto;padding:clamp(8px,3vh,24px) 14px 8px;touch-action:pan-y}
+.gmRow{display:flex;align-items:center;gap:10px;background:#868686;border:3px solid #000;padding:5px 8px 5px 5px;margin-bottom:8px;font:700 14px -apple-system,Arial,sans-serif}
+.gmRow canvas{width:50px;height:50px;border:3px solid #000;flex:none}
+.gmRow span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gmRow button{min-width:62px;height:42px;padding:0 8px;background:#b0b0b0;border:3px solid #000;border-radius:0;color:#000;font:700 13px -apple-system,Arial,sans-serif}
+#gmFoot{display:flex;flex:none;gap:clamp(8px,3%,24px);padding:8px 20px 14px}
+#gmFoot button{flex:1;height:clamp(46px,14vh,80px);background:#868686;border:3px solid #000;border-radius:0;color:#000;font:700 clamp(20px,5vh,36px) -apple-system,Arial,sans-serif}
+#gmFoot #gmX{background:#966400}
 #studio:not(.gm) #gmMenuBtn,#studio:not(.gm) #gmOv{display:none!important}
 #studio.gm #stuTop,#studio.gm #stuExp,#studio.gm #stuBot,#studio.gm #stuTools,#studio.gm #stuToast{display:none!important}
 #studio.sd #stuMid{margin-right:min(48vw,440px)}
@@ -1751,6 +1766,7 @@
     reload: reloadAll,
     config: () => applySkinToConfig(avatarConfig),
     face: makeFaceTexture,
+    build: (c) => buildAvatar(c),
     faces: FACES,
     applyClothing,
     testShirt: TEST_SHIRT,
@@ -3505,21 +3521,26 @@ MV=volLv/7;
 function applyGfx(){if(!R)return;R.setPixelRatio(Math.min(window.devicePixelRatio||1,GFX_PR[gfxLv-1]));lw=0}
 function applyVol(){MV=volLv/7;for(let i=AUDS.length-1;i>=0;i--){const a=AUDS[i];if(a.ended&&!a.loop){AUDS.splice(i,1);continue}a.volume=Math.min(1,(a._bv==null?1:a._bv)*MV)}}
 function gmBars(){[['gmGfx',gfxLv],['gmVol',volLv]].forEach(([id,lv])=>{const b=$('#'+id);if(!b)return;b.innerHTML='';for(let i=0;i<7;i++){const c=E('i');c.style.background=i<lv?SEG_C[i]:'#333';b.appendChild(c)}})}
-function gmClose(){const o=$('#gmOv');if(o)o.style.display='none';gmAct=null}
+let gmT=0,gmTick=0;
+function gmClose(){const o=$('#gmOv');gmAct=null;clearInterval(gmTick);if(!o)return;o.classList.remove('open');clearTimeout(gmT);gmT=setTimeout(()=>{o.style.display='none'},290)}
+function gmPeople(){const b=$('#gmPeople'),n=window.__net;if(!b)return;if(n&&n.on&&n.people)n.people(b);else b.textContent='You are playing solo.'}
+function gmTab(t){$('#gmPeople').style.display=t==='people'?'block':'none';$('#gmSet').style.display=t==='set'?'block':'none';$('#gmTabP').classList.toggle('on',t==='people');$('#gmTabS').classList.toggle('on',t==='set')}
+function gmOpen(){const o=$('#gmOv');clearTimeout(gmT);clearInterval(gmTick);gmShowMain();gmBars();gmTab('people');o.style.display='flex';void o.offsetWidth;o.classList.add('open');gmPeople();gmTick=setInterval(gmPeople,1000)}
 function gmShowMain(){$('#gmPanel').classList.remove('ask');$('#gmMain').style.display='flex';$('#gmAsk').style.display='none';gmAct=null}
 function gmAsk(kind){gmAct=kind;$('#gmPanel').classList.add('ask');$('#gmMain').style.display='none';$('#gmAsk').style.display='flex';$('#gmQ').textContent=kind==='leave'?'Are you sure you want to leave?':'Are you sure you want to reset character?'}
 function mkGameMenu(){
   if($('#gmMenuBtn'))return;const st=$('#studio');
-  const btn=E('button');btn.id='gmMenuBtn';btn.innerHTML='<i></i><i></i><i></i>';btn.onclick=()=>{gmShowMain();gmBars();$('#gmOv').style.display='flex'};st.appendChild(btn);
+  const btn=E('button');btn.id='gmMenuBtn';btn.innerHTML='<i></i><i></i><i></i>';btn.onclick=gmOpen;st.appendChild(btn);
   const ov=E('div');ov.id='gmOv';
-  ov.innerHTML='<div id="gmPanel"><div id="gmMain"><button id="gmX">\u2190</button><div class="gmT">MENU</div>'
-   +'<button class="gmB" id="gmLeave">Leave game</button><button class="gmB" id="gmReset">Reset character</button>'
+  ov.innerHTML='<div id="gmPanel"><div id="gmMain"><div id="gmTabs"><button id="gmTabP">People</button><button id="gmTabS">Settings</button></div>'
+   +'<div class="gmPage" id="gmPeople"></div><div class="gmPage" id="gmSet">'
    +'<div class="gmS"><small>Graphics quality</small><div class="gmR"><button class="gmPM" data-k="gfx" data-d="-1">\u2212</button><div class="gmBar" id="gmGfx"></div><button class="gmPM" data-k="gfx" data-d="1">+</button></div></div>'
-   +'<div class="gmS"><small>Volume</small><div class="gmR"><button class="gmPM" data-k="vol" data-d="-1">\u2212</button><div class="gmBar" id="gmVol"></div><button class="gmPM" data-k="vol" data-d="1">+</button></div></div></div>'
+   +'<div class="gmS"><small>Volume</small><div class="gmR"><button class="gmPM" data-k="vol" data-d="-1">\u2212</button><div class="gmBar" id="gmVol"></div><button class="gmPM" data-k="vol" data-d="1">+</button></div></div>'
+   +'</div><div id="gmFoot"><button id="gmLeave">Leave</button><button id="gmReset">Reset</button><button id="gmX">Resume</button></div></div>'
    +'<div id="gmAsk" style="display:none"><div class="gmQ" id="gmQ"></div><div class="gmYN"><button id="gmNo">No</button><button id="gmYes">Yes</button></div></div></div>';
   st.appendChild(ov);
   ov.addEventListener('pointerdown',e=>e.stopPropagation());ov.addEventListener('touchstart',e=>e.stopPropagation(),{passive:true});
-  $('#gmX').onclick=gmClose;
+  $('#gmX').onclick=gmClose;$('#gmTabP').onclick=()=>gmTab('people');$('#gmTabS').onclick=()=>gmTab('set');
   $('#gmLeave').onclick=()=>gmAsk('leave');$('#gmReset').onclick=()=>gmAsk('reset');
   $('#gmNo').onclick=gmShowMain;
   $('#gmYes').onclick=()=>{const k=gmAct;gmClose();if(k==='leave')gameStop();else if(k==='reset')setHp(0)};
@@ -3605,7 +3626,7 @@ $('#stuHomeBtn').onclick=open;
  <input id="acPass2" type="password" placeholder="Confirm password" autocomplete="new-password" style="display:none">
  <div id="acctErr"></div>
  <div class="row"><button id="acOk" class="bevel">Log in</button><button id="acCancel" class="bevel">Cancel</button></div>
- <div style="font-size:10px;color:#444">Accounts and saves live in this browser on this device (no server).</div>
+ <div style="font-size:10px;color:#444">Your account works on any browser. Avatar and Studio saves stay on this device.</div>
 </div></div>
 <script>
 (function(){
@@ -3629,21 +3650,16 @@ async function submit(){
  const name=$('acUser').value.trim(),pw=$('acPass').value,key=name.toLowerCase(),acc=rd(),err=m=>{$('acctErr').textContent=m};
  if(!/^[A-Za-z0-9_]{3,16}$/.test(name))return err('Username must be 3-16 letters, numbers or _');
  if(pw.length<6)return err('Password must be at least 6 characters');
+ const k='dd_user_key_'+key;let uk=localStorage.getItem(k);
+ if(!uk){uk=Array.from(crypto.getRandomValues(new Uint8Array(24)),b=>b.toString(16).padStart(2,'0')).join('')}
+ if(mode==='sign'&&pw!==$('acPass2').value)return err('Passwords do not match');
  try{
-  if(mode==='sign'){
-   if(acc[key])return err('That username is taken');
-   let taken=false;try{taken=(await(await fetch('/api/users?name='+encodeURIComponent(name))).json()).taken}catch(e){return err('Could not check the username. Try again.')}
-   if(taken)return err('That username is taken');
-   if(pw!==$('acPass2').value)return err('Passwords do not match');
-   const salt=Math.random().toString(36).slice(2)+Date.now().toString(36);
-   acc[key]={name,salt,hash:await hash(salt,pw),created:Date.now()};
-   localStorage.setItem(AK,JSON.stringify(acc));
-  }else{
-   const a=acc[key];
-   if(!a||a.hash!==await hash(a.salt,pw))return err('Wrong username or password');
-  }
-  localStorage.setItem(SK,key);
- }catch(e){return err('Could not save account (browser storage unavailable)')}
+  const r=await fetch('/api/users/auth',{method:'POST',headers:{'x-key':uk},body:JSON.stringify({name,password:pw,mode})});
+  const j=await r.json();if(!r.ok)return err(j.error);
+  const salt=Math.random().toString(36).slice(2)+Date.now().toString(36);
+  acc[key]=Object.assign({},acc[key],{name:j.name,salt,hash:await hash(salt,pw),created:(acc[key]||{}).created||Date.now()});
+  localStorage.setItem(k,uk);localStorage.setItem(AK,JSON.stringify(acc));localStorage.setItem(SK,key);
+ }catch(e){return err('Could not reach the server. Try again.')}
  window.__bwAvatar.reload();hide();bar();
 }
 $('acLoginTab').onclick=()=>show('login');$('acSignTab').onclick=()=>show('sign');
@@ -3806,13 +3822,14 @@ more(){const x=E('div',main,'box');[['Manage accounts','account'],['Security set
   B(x,'Deactivate account',()=>{if(confirm('Deactivate? Logging in again turns it back on.')){update(a=>a.off=true);logout();go('home')}});
   B(x,'Delete account',()=>{if(confirm('Delete this account for good?')){const k=key();logout();const a=rd();delete a[k];localStorage.setItem('dd_accounts',JSON.stringify(a));go('home')}})}},
 status(){const x=E('div',main,'box'),a=me();E('div',x,'',a?'Status: Active':'You are a guest.');if(a)E('div',x,'','Created: '+new Date(a.created).toLocaleDateString())},
-account(){const x=E('div',main,'box'),a=me();if(!a){E('div',x,'','Log in to manage your account.');B(x,'Log in',()=>login());return}
+account(){const x=E('div',main,'box'),a=me();if(window.__ddPic){const P=window.__ddPic,m=P.me(),c=P.pic(x,160);c.style.cssText+=';display:block;margin:0 auto 12px';P.circle(c,m.face,m.skin,m)}if(!a){E('div',x,'','Log in to manage your account.');B(x,'Log in',()=>login());return}
  const line=(t,btn,fn)=>{const r=row(x);E('b',r,'',t);if(btn)B(r,btn,fn)};
  const ask=(msg,f)=>{const v=prompt(msg);if(v!==null){update(u=>u[f]=v.trim().slice(0,60));go('account')}};
  line('Username: '+a.name);line('Nickname: '+(a.nick||a.name),'Edit',()=>ask('New nickname','nick'));
  line('Password: ******','Manage',async()=>{const old=prompt('Current password'),nw=old!==null&&prompt('New password (6+ characters)');if(!nw)return;
   const h=async pw=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(a.salt+':'+pw)))).map(v=>v.toString(16).padStart(2,'0')).join('');
-  if(await h(old)!==a.hash)return alert('Wrong password.');if(nw.length<6)return alert('Too short.');const nh=await h(nw);update(u=>u.hash=nh);alert('Password changed.')});
+  if(await h(old)!==a.hash)return alert('Wrong password.');if(nw.length<6)return alert('Too short.');const res=await fetch('/api/users/auth',{method:'POST',headers:{'x-key':localStorage.getItem('dd_user_key_'+key())||''},body:JSON.stringify({name:a.name,password:old,newPassword:nw,mode:'login'})});
+  if(!res.ok)return alert((await res.json()).error);const nh=await h(nw);update(u=>u.hash=nh);alert('Password changed.')});
  line('Age (optional): '+(a.age||'not set'),'Edit',()=>ask('Age (you can leave this empty)','age'));
  line('Email: '+(a.email||'not added'),a.email?'Update email':'Add email',()=>ask('Email','email'));
  E('small',x,'','Email codes are not available yet, so emails are not verified.')}
@@ -3830,11 +3847,27 @@ go('home');
 #lockBtn,#sUse,#sEq,#sJump{touch-action:none;-webkit-user-select:none;user-select:none}
 #studio.gm #lockBtn{display:block;position:absolute;right:42px;bottom:215px;width:58px;height:58px;border-radius:50%;background:#909090;border:3px solid #000;color:#000;font-size:34px;line-height:48px;padding:0;z-index:30}
 #studio.gm #lockBtn.on{background:#00f0e0}
+#studio{--u:clamp(.65px,calc(100vmin / 768),1.3px)}
+#studio.net #gmMenuBtn{display:none!important}
+#netTop{position:absolute;z-index:100;display:none;left:calc(var(--u)*18);top:calc(var(--u)*25);height:calc(var(--u)*83);padding:0 calc(var(--u)*20) 0 calc(var(--u)*16);gap:calc(var(--u)*21);align-items:center;background:#000;border-radius:3px}
+#netTop button{width:calc(var(--u)*61);height:calc(var(--u)*54);padding:0;background:#737373;border:1px solid #ccc;border-radius:0}
+#netUi{position:absolute;z-index:100;display:none;left:calc(var(--u)*23);top:calc(var(--u)*131);width:min(calc(var(--u)*432),70vw);font:14px -apple-system,Arial,sans-serif;font-weight:600;color:#000}
+#netChat{background:#909090;border:3px solid #000;padding:calc(var(--u)*16) calc(var(--u)*8) calc(var(--u)*10) calc(var(--u)*16)}
+#netLog{height:calc(var(--u)*190);overflow-y:auto;margin-bottom:8px;word-break:break-word}
+#netLog div{margin-bottom:calc(var(--u)*16)}
+#netBar{display:flex;height:calc(var(--u)*36);min-height:30px;border:3px solid #000}
+#netBar input{flex:1;min-width:0;font-size:16px;padding:0 6px;background:#c6c6c6;border:0;border-radius:0}
+#netBar button{width:calc(var(--u)*36);min-width:30px;padding:3px;background:#fff;border:0;border-left:3px solid #000;border-radius:0}
+#studio.gm #jL{width:calc(var(--u)*168)!important;height:calc(var(--u)*168)!important;left:calc(var(--u)*22)!important;bottom:calc(var(--u)*28)!important}
+#studio.gm #jL i{background:#c6c6c6!important;border:3px solid #000!important}
+#studio.gm #sJump{width:calc(var(--u)*184)!important;height:calc(var(--u)*184)!important;right:calc(var(--u)*47)!important;bottom:calc(var(--u)*36)!important}
+#studio.gm #sUse,#studio.gm #sEq{right:calc(var(--u)*250)!important}
+#studio.gm #lockBtn{width:calc(var(--u)*58);height:calc(var(--u)*58);right:calc(var(--u)*49);bottom:calc(var(--u)*358);padding:4px}
 #studio.gm #lockDot.on{display:block;position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px;border-radius:50%;background:#fff;border:1px solid #000;pointer-events:none}
 </style>
 <script>
 (function(){const st=document.getElementById('studio'),vp=document.getElementById('stuVp');
-const b=document.createElement('button');b.id='lockBtn';b.textContent='⌖';b.setAttribute('aria-label','Shift lock');st.appendChild(b);
+const b=document.createElement('button');b.id='lockBtn';b.innerHTML='<svg viewBox="0 0 54 54" width="100%" height="100%" fill="none" stroke="#000" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><circle cx="27" cy="27" r="11"/><path d="M27 7v13M27 34v13M7 27h13M34 27h13"/></svg>';b.setAttribute('aria-label','Shift lock');st.appendChild(b);
 const d=document.createElement('div');d.id='lockDot';vp.appendChild(d);
 b.onpointerdown=e=>{e.preventDefault();window.__lock=!window.__lock;b.classList.toggle('on',window.__lock);d.classList.toggle('on',window.__lock)};})();
 </script>
@@ -3862,12 +3895,12 @@ addEventListener('keydown',e=>{if(e.key==='Tab'&&box.dataset.on&&!/INPUT|TEXTARE
 function draw(){const playing=window.__ddNet&&window.__ddNet.player(),gm=document.getElementById('studio').classList.contains('gm');
  const on=playing&&(gm||Object.keys(stats).length);box.dataset.on=on?'1':'';box.classList.toggle('show',!!(on&&!hidden));open.classList.toggle('show',!!(on&&hidden));
  if(!on||hidden)return;
- const rows=[[myName(),stats]];if(window.__net&&window.__net.on)Object.values(window.__net.peers||{}).forEach(p=>{if(p.o)rows.push([p.name||'Player',p.stats||{}])});
+ const rows=[[myName(),stats]];if(window.__net&&window.__net.on)Object.values(window.__net.peers||{}).forEach(p=>{if(p.o)rows.push([p.name||'Player',p.stats||{},p.look])});
  const cols=gm?(window.__mode==='sword'?['Kills','Deaths']:['Wins']):[];rows.forEach(r=>Object.keys(r[1]).forEach(k=>{if(!cols.includes(k)&&cols.length<6)cols.push(k)}));
- const key=JSON.stringify([rows,cols]);if(key===last)return;last=key;box.textContent='';
+ const key=JSON.stringify([rows,cols,window.__bwAvatar.config()]);if(key===last)return;last=key;box.textContent='';
  const t=document.createElement('table'),line=(tag,list)=>{const tr=t.insertRow();list.forEach(v=>{const c=document.createElement(tag);c.textContent=v;tr.appendChild(c)});return tr};
  const head=line('th',['',...cols]),x=document.createElement('button');x.textContent='✕';x.setAttribute('aria-label','Hide leaderboard');x.onpointerdown=e=>{e.preventDefault();toggle()};head.firstChild.appendChild(x);
- rows.forEach(([n,s])=>line('td',[n,...cols.map(c=>Number(s[c])||0)]));box.appendChild(t)}
+ rows.forEach(([n,s,look])=>{const cell=line('td',[n,...cols.map(c=>Number(s[c])||0)]).firstChild,P=window.__ddPic;if(!P)return;const m=look?{look}:P.me(),p=P.pic(cell,26);p.style.cssText+=';vertical-align:middle;margin-right:6px';cell.prepend(p);P.circle(p,m.face,m.skin,m)});box.appendChild(t)}
 setInterval(draw,300);})();
 </script>
 <script src="net.js"></script>

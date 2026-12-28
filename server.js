@@ -10,13 +10,59 @@ const store = () => db.save('games', games);
 const sha = s => crypto.createHash('sha256').update(String(s)).digest('hex');
 const inGame = id => [...wss.clients].filter(c => c.room === 'g:' + id);
 const kick = id => inGame(id).forEach(c => c.close(4001));
+const has = (u, h) => u.owner === h || (u.keys || []).includes(h);
+const byKey = k => k ? Object.values(users).find(u => has(u, sha(k))) : null;
+const scrypt = require('util').promisify(crypto.scrypt);
+const fails = {}; // wrong password attempts per name, to slow down guessing
+async function auth(b, key) {
+  const name = String(b.name), pw = String(b.password), low = name.toLowerCase();
+  if (!/^[A-Za-z0-9_]{3,16}$/.test(name) || /^guest/i.test(name)) return [400, 'That username cannot be used'];
+  if (pw.length < 6 || pw.length > 100) return [400, 'Password must be 6 to 100 characters'];
+  const f = fails[low];
+  if (f && f.n >= 5 && Date.now() - f.at < 600000) return [429, 'Too many tries. Wait 10 minutes.'];
+  const hashOf = async (p, salt) => (await scrypt(p, salt, 32)).toString('hex');
+  const makePw = async p => { const salt = crypto.randomBytes(16).toString('hex'); return { salt, hash: await hashOf(p, salt) }; };
+  let u = Object.values(users).find(x => x.name.toLowerCase() === low);
+  if (b.mode === 'sign') {
+    if (u) return [409, 'That username is taken'];
+    const pass = await makePw(pw);
+    if (Object.values(users).some(x => x.name.toLowerCase() === low)) return [409, 'That username is taken'];
+    const id = Object.keys(users).length + 1;
+    if (id > 5000) return [429, 'User limit reached'];
+    u = users[id] = { id, name, owner: sha(key), friends: [], incoming: [], face: 'default_smile', skin: 0xf5cd30, pw: pass };
+  } else if (!u) {
+    return [404, 'Wrong username or password'];
+  } else if (!u.pw) {
+    if (!has(u, sha(key))) return [403, 'Log in once on the browser where you made this account'];
+    u.pw = await makePw(pw);
+  } else {
+    if (await hashOf(pw, u.pw.salt) !== u.pw.hash) {
+      fails[low] = { n: f && Date.now() - f.at < 600000 ? f.n + 1 : 1, at: Date.now() };
+      return [403, 'Wrong username or password'];
+    }
+    delete fails[low];
+    if (b.newPassword !== undefined) {
+      if (String(b.newPassword).length < 6) return [400, 'New password is too short'];
+      u.pw = await makePw(String(b.newPassword));
+      u.owner = sha(key); u.keys = []; // signs out other browsers
+    } else if (!has(u, sha(key))) u.keys = (u.keys || []).concat(sha(key)).slice(-10);
+  }
+  db.save('users', users);
+  return [200, null, u.name];
+}
 function userApi(req, res) {
   const url = new URL(req.url, 'http://x'), [, , , action, target] = url.pathname.split('/');
   const send = (code, o) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
   const key = String(req.headers['x-key'] || ''), all = Object.values(users);
-  const me = all.find(u => u.owner === sha(key));
-  const card = u => ({ id: u.id, name: u.name, face: u.face, skin: u.skin });
+  const me = byKey(key);
+  const card = u => ({ id: u.id, name: u.name, face: u.face, skin: u.skin, torso: u.torso, arms: u.arms, pv: u.pv });
   const save = () => db.save('users', users);
+  if (req.method === 'GET' && action === 'pic') {
+    const u = Object.hasOwn(users, target || '') ? users[target] : null;
+    if (!u || !u.pic) return send(404, { error: 'No picture' });
+    res.writeHead(200, { 'Content-Type': 'image/jpeg', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'max-age=31536000' });
+    return res.end(Buffer.from(u.pic, 'base64'));
+  }
   if (req.method === 'GET' && url.searchParams.has('name')) {
     const n = url.searchParams.get('name').toLowerCase();
     return send(200, { taken: all.some(u => u.name.toLowerCase() === n) });
@@ -26,6 +72,27 @@ function userApi(req, res) {
     return send(200, q ? all.filter(u => String(u.id) === q || u.name.toLowerCase().includes(q)).slice(0, 20).map(card) : []);
   }
   if (req.method !== 'POST' || key.length < 16) return send(403, { error: 'Log in first' });
+  if (action === 'auth') {
+    let body = '';
+    req.on('data', c => { body += c; if (body.length > 1000) req.destroy(); });
+    req.on('end', async () => {
+      try { const [code, error, name] = await auth(JSON.parse(body), key); send(code, { error, name }); }
+      catch (e) { send(400, { error: 'Bad request' }); }
+    });
+    return;
+  }
+  if (action === 'pic') {
+    if (!me) return send(404, { error: 'User not found' });
+    let body = '';
+    req.on('data', c => { body += c; if (body.length > 40000) req.destroy(); });
+    req.on('end', () => {
+      const m = /^data:image\/jpeg;base64,(\/9j\/[A-Za-z0-9+\/]+={0,2})$/.exec(body);
+      if (!m) return send(400, { error: 'Bad picture' });
+      if (me.pic !== m[1]) { me.pic = m[1]; me.pv = sha(m[1]).slice(0, 8); save(); }
+      send(200, {});
+    });
+    return;
+  }
   if (action === 'me') {
     let body = '';
     req.on('data', c => { body += c; if (body.length > 1000) req.destroy(); });
@@ -33,14 +100,16 @@ function userApi(req, res) {
       try {
         const b = JSON.parse(body), name = String(b.name);
         if (!/^[A-Za-z0-9_]{3,16}$/.test(name) || /^guest/i.test(name)) return send(400, { error: 'That username cannot get an ID' });
-        let u = Object.values(users).find(x => x.owner === sha(key));
+        let u = byKey(key);
+        const before = JSON.stringify(u);
         if (!u) {
           if (Object.values(users).some(x => x.name.toLowerCase() === name.toLowerCase())) return send(409, { error: 'That username is already used online. Sign up with another name.' });
           const id = Object.keys(users).length + 1;
           if (id > 5000) return send(429, { error: 'User limit reached' });
           u = users[id] = { id, name, owner: sha(key), friends: [], incoming: [] };
         }
-        u.face = String(b.face).slice(0, 30); u.skin = Number(b.skin) || 0xf5cd30; save();
+        u.face = String(b.face).slice(0, 30); u.skin = Number(b.skin) || 0xf5cd30; u.torso = Number(b.torso ?? 0x0d69ac) || 0; u.arms = Number(b.arms ?? u.skin) || 0;
+        if (JSON.stringify(u) !== before) save(); // games check often, so only save real changes
         const pick = ids => ids.map(i => card(users[i]));
         send(200, { id: u.id, friends: pick(u.friends), incoming: pick(u.incoming), sent: Object.values(users).filter(x => x.incoming.includes(u.id)).map(x => x.id) });
       } catch (e) { send(400, { error: 'Bad request' }); }
@@ -62,11 +131,15 @@ function api(req, res) {
   const [, , , id, action] = req.url.split('?')[0].split('/');
   const send = (code, o) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
   const key = req.headers['x-key'] || '', g = Object.hasOwn(games, id || '') ? games[id] : null;
-  const mine = x => x.owner === sha(key);
+  const user = byKey(String(req.headers['x-user'] || ''));
+  const mine = x => x.owner === sha(key) || !!(user && x.uid === user.id);
   if (id && !g) return send(404, { error: 'Game not found' });
   if (req.method === 'GET') {
     if (g) return g.off ? send(403, { error: 'This server is shut down' }) : send(200, { data: g.data });
-    return send(200, Object.entries(games).map(([i, x]) => ({ id: i, name: x.name, author: x.author, face: x.face, skin: x.skin, off: x.off, mine: mine(x), players: inGame(i).length })));
+    let linked = false;
+    if (user) Object.values(games).forEach(x => { if (!x.uid && x.owner === sha(key)) { x.uid = user.id; linked = true; } });
+    if (linked) store();
+    return send(200, Object.entries(games).map(([i, x]) => ({ id: i, name: x.name, author: x.author, face: x.face, skin: x.skin, uid: x.uid, pv: users[x.uid]?.pv, off: x.off, mine: mine(x), players: inGame(i).length })));
   }
   if (key.length < 16 || (g && !mine(g))) return send(403, { error: 'Only the owner can do that' });
   if (g && req.method === 'DELETE') { kick(id); delete games[id]; store(); return send(200, {}); }
@@ -81,7 +154,7 @@ function api(req, res) {
       if (req.method !== 'POST' || id) return send(400, { error: 'Bad request' });
       if (Object.keys(games).length >= 200 || Object.values(games).filter(mine).length >= 10) return send(429, { error: 'Game limit reached' });
       const n = crypto.randomBytes(4).toString('hex');
-      games[n] = { owner: sha(key), name: String(b.name || 'Untitled').slice(0, 30), author: String(b.author || 'Guest').slice(0, 16), face: String(b.face).slice(0, 30), skin: Number(b.skin) || 0xf5cd30, data: b.data };
+      games[n] = { uid: user ? user.id : 0, owner: sha(key), name: String(b.name || 'Untitled').slice(0, 30), author: String(b.author || 'Guest').slice(0, 16), face: String(b.face).slice(0, 30), skin: Number(b.skin) || 0xf5cd30, data: b.data };
       store(); send(200, { id: n });
     } catch (e) { send(400, { error: 'Could not save the game' }); }
   });
@@ -125,5 +198,6 @@ wss.on('connection', (ws, req) => {
 setInterval(() => wss.clients.forEach(ws => { if (!ws.alive) return ws.terminate(); ws.alive = false; ws.ping(); }), 10000);
 // load saved data first; stop if that fails, so new data never overwrites old
 Promise.all([db.load('games', games), db.load('users', users)])
+  .then(() => console.log(process.env.SUPABASE_URL && process.env.SUPABASE_KEY ? 'Accounts are saved in Supabase' : 'WARNING: Supabase is not set up, accounts are lost on redeploy'))
   .then(() => server.listen(process.env.PORT || 3000, () => console.log('Dedonni server running')))
   .catch(e => { console.error(e.message); process.exit(1); });

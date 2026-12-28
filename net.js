@@ -23,20 +23,69 @@
   function drop(pid) { const p = peers[pid]; if (p && p.o) window.__ddNet.remove(p.o); delete peers[pid]; hang(pid); }
 
   // ---------- UI ----------
-  const vp = $('#stuVp'), box = 'position:absolute;z-index:100;display:none;';
-  const top = el('div', vp, box + 'left:62px;top:6px;background:#000;padding:2px 6px;height:50px');
-  const icon = (t, label) => { const e = el('button', top, 'width:46px;height:46px;margin:2px 4px;font-size:24px;background:#777;border:2px solid #ccc;padding:0', t); e.setAttribute('aria-label', label); return e; };
-  const chatBtn = icon('💬', 'Chat'), voiceBtn = icon('🎤', 'Voice chat'), setBtn = icon('\u2699', 'Performance debug');
-  const ui = el('div', vp, box + 'left:10px;top:64px;width:min(340px,70vw);font:13px Arial;color:#000');
+  const vp = $('#stuVp');
+  const MIC = '<svg viewBox="0 0 60 54" width="100%" height="100%" fill="none" stroke="#000" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><rect x="23" y="7" width="14" height="28" rx="7" fill="#000"/><path d="M15 34q15 14 30 0M28 47h4"/></svg>', MIC_OFF = '<svg viewBox="0 0 60 54" width="100%" height="100%" fill="none" stroke="#000" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><rect x="23" y="7" width="14" height="28" rx="7" fill="#000"/><path d="M15 34q15 14 30 0M28 47h4"/><path d="M12 8l36 38"/></svg>';
+  const top = el('div', vp); top.id = 'netTop';
+  const icon = (svg, label) => { const e = el('button', top); e.innerHTML = svg; e.setAttribute('aria-label', label); return e; };
+  const menuBtn = icon('<svg viewBox="0 0 60 54" width="100%" height="100%" fill="none" stroke="#000" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M13 14h34M13 29h34M14 42h32" stroke-width="6"/></svg>', 'Menu'), chatBtn = icon('<svg viewBox="0 0 60 54" width="100%" height="100%" fill="none" stroke="#000" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M40 40C34 44 9 43 9 26C9 15 19 9 30 9S51 16 51 27C51 33 47 36 43 38L48 46Z"/></svg>', 'Chat'), voiceBtn = icon(MIC, 'Microphone on or off');
+  const ui = el('div', vp); ui.id = 'netUi';
+  const chat = el('div', ui); chat.id = 'netChat';
+  const log = el('div', chat); log.id = 'netLog';
+  const bar = el('div', chat); bar.id = 'netBar';
+  const input = el('input', bar); input.maxLength = 120;
+  const sendBtn = el('button', bar); sendBtn.innerHTML = '<svg viewBox="0 0 30 30" width="100%" height="100%" fill="none" stroke="#000" stroke-width="2.5" stroke-linejoin="round"><path d="M4 5l23 10L4 25l5-10Z"/></svg>'; sendBtn.setAttribute('aria-label', 'Send');
   const wait = el('div', ui, 'color:#000;font-weight:700');
-  const chat = el('div', ui, 'background:#909090;border:3px solid #000;padding:8px');
-  const log = el('div', chat, 'height:130px;overflow-y:auto;margin-bottom:6px;word-break:break-word');
-  const bar = el('div', chat, 'display:flex;border:3px solid #000');
-  const input = el('input', bar, 'flex:1;min-width:0;font-size:16px;padding:6px;background:#c6c6c6;border:0'); input.maxLength = 120;
-  const sendBtn = el('button', bar, 'width:44px;background:#fff;border:0;border-left:3px solid #000;font-size:20px', '\u27A4');
   const dbg = el('div', ui, 'display:none;background:rgba(0,0,0,.6);color:#fff;padding:4px 6px;margin-top:4px');
   const flip = e => { e.style.display = e.style.display === 'none' ? 'block' : 'none'; };
-  chatBtn.onclick = () => flip(chat); setBtn.onclick = () => flip(dbg);
+  let deaf = false, soundBtn = null;
+  const flipDbg = () => flip(dbg);
+  function menuExtras() { // voice sound and performance info live in the game menu
+    const main = $('#gmSet'); if (!main || soundBtn) return;
+    soundBtn = el('button', main, '', 'Voice sound: ' + (deaf ? 'Off' : 'On')); soundBtn.className = 'gmB';
+    soundBtn.onclick = () => {
+      deaf = !deaf; Object.values(rtc).forEach(r => { r.audio.muted = deaf || muted.has(r.id); });
+      soundBtn.textContent = 'Voice sound: ' + (deaf ? 'Off' : 'On');
+    };
+    const b = el('button', main, '', 'Performance info'); b.className = 'gmB'; b.onclick = flipDbg;
+  }
+  menuBtn.onclick = () => { const m = $('#gmMenuBtn'); if (m) { menuExtras(); m.click(); } };
+  chatBtn.onclick = () => flip(chat);
+
+  // ---------- people list in the menu ----------
+  const muted = new Set(), asked = new Set();
+  let drawn = '';
+  async function addFriend(name) {
+    const who = localStorage.getItem('dd_session'), key = localStorage.getItem('dd_user_key_' + who) || '';
+    const found = await (await fetch('/api/users?q=' + encodeURIComponent(name))).json();
+    const u = found.find(x => x.name.toLowerCase() === name.toLowerCase());
+    if (!u) throw Error('That player has no account yet.');
+    const r = await fetch('/api/users/request/' + u.id, { method: 'POST', headers: { 'x-key': key } });
+    if (!r.ok) throw Error((await r.json()).error);
+    asked.add(name.toLowerCase());
+  }
+  N.people = box => {
+    const list = Object.entries(peers).filter(([, p]) => p.name);
+    const st = window.__ddFriends && window.__ddFriends.state();
+    const sig = JSON.stringify([list.map(([i, p]) => [i, p.name, p.look, muted.has(+i), asked.has(p.name.toLowerCase())]), st && st.friends.length]);
+    if (box.childElementCount && sig === drawn) return;
+    drawn = sig; box.innerHTML = '';
+    if (!list.length) return el('div', box, 'color:#fff;font-weight:700;text-align:center', 'No other players here yet.');
+    list.forEach(([i, p]) => {
+      const pid = +i, row = el('div', box); row.className = 'gmRow';
+      const c = el('canvas', row); c.width = c.height = 256;
+      window.__ddPic.circle(c, null, null, { look: p.look });
+      el('span', row, '', p.name);
+      const m = el('button', row, '', muted.has(pid) ? 'Unmute' : 'Mute');
+      m.onclick = () => { muted.has(pid) ? muted.delete(pid) : muted.add(pid); if (rtc[pid]) rtc[pid].audio.muted = deaf || muted.has(pid); N.people(box); };
+      const low = p.name.toLowerCase(), friend = st && st.friends.some(f => f.name.toLowerCase() === low);
+      const add = el('button', row, '', friend ? 'Friends' : asked.has(low) ? 'Sent' : 'Add friends');
+      add.disabled = !!friend || asked.has(low);
+      add.onclick = async () => {
+        if (!localStorage.getItem('dd_session')) return alert('Log in to add friends.');
+        try { await addFriend(p.name); N.people(box); } catch (e) { alert(e.message); }
+      };
+    });
+  };
 
   // speaker icon: 1 = mic on and quiet (black), 2 = talking (flashes green)
   function speaker(body, waves) {
@@ -49,7 +98,7 @@
   }
   let tex = null, mine = null, analyser = null, audioCtx = null, talkUntil = 0;
   function talkState() {
-    if (!mic || !analyser) return 0;
+    if (!mic || !analyser || !mic.getAudioTracks()[0].enabled) return 0;
     const d = new Uint8Array(analyser.fftSize); analyser.getByteTimeDomainData(d);
     if (d.some(v => Math.abs(v - 128) > 10)) talkUntil = Date.now() + 400;
     return Date.now() < talkUntil ? 2 : 1;
@@ -66,7 +115,7 @@
   const line = t => { el('div', log, '', t); while (log.children.length > 30) log.firstChild.remove(); log.scrollTop = 1e6; };
   function say() {
     const text = input.value.trim(); if (!text || !window.__ddNet.player()) return;
-    send({ t: 'chat', text, name }); line(name + ': ' + text); bubble(null, text); input.value = ''; input.blur();
+    send({ t: 'chat', text, name }); line(name + ' : ' + text); bubble(null, text); input.value = ''; input.blur();
   }
   sendBtn.onclick = say;
   input.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') say(); });
@@ -76,11 +125,11 @@
   function peer(pid) {
     hang(pid);
     const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
-    const audio = el('audio', document.body); audio.autoplay = true; audio.setAttribute('playsinline', '');
+    const audio = el('audio', document.body); audio.autoplay = true; audio.muted = deaf || muted.has(pid); audio.setAttribute('playsinline', '');
     mic.getTracks().forEach(t => pc.addTrack(t, mic));
     pc.ontrack = e => { audio.srcObject = e.streams[0]; audio.play().catch(() => {}); };
     pc.onicecandidate = e => e.candidate && send({ t: 'rtc', to: pid, ice: e.candidate });
-    return (rtc[pid] = { pc, audio, wait: [] });
+    return (rtc[pid] = { id: pid, pc, audio, wait: [] });
   }
   async function signal(m) {
     if (!mic) return;
@@ -100,10 +149,14 @@
   }
   function voiceOff() {
     send({ t: 'voice', on: false }); Object.keys(rtc).forEach(hang);
-    if (mic) mic.getTracks().forEach(t => t.stop()); mic = null; voiceBtn.style.background = '#777'; analyser = null;
+    if (mic) mic.getTracks().forEach(t => t.stop()); mic = null; voiceBtn.style.background = ''; voiceBtn.innerHTML = MIC; analyser = null;
   }
   voiceBtn.onclick = async () => {
-    if (mic) return voiceOff();
+    if (mic) { // already connected: just switch the mic off or on
+      const t = mic.getAudioTracks()[0]; t.enabled = !t.enabled; talkUntil = 0;
+      voiceBtn.style.background = t.enabled ? '#7f0' : '#e33'; voiceBtn.innerHTML = t.enabled ? MIC : MIC_OFF;
+      return line(t.enabled ? 'Mic on.' : 'Mic off. You can still hear others.');
+    }
     try { mic = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (e) { return line('Microphone was not allowed.'); }
     voiceBtn.style.background = '#7f0';
     audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume();
@@ -128,12 +181,12 @@
       if (m.t === 'gone') return drop(m.id);
       if (m.t === 'voice' || m.t === 'rtc') return signal(m).catch(() => hang(m.id));
       const p = peers[m.id] || (peers[m.id] = {});
-      if (m.t === 'chat') { line(m.name + ': ' + m.text); if (p.o) bubble(p.o, m.text); return; }
+      if (m.t === 'chat') { line(m.name + ' : ' + m.text); if (p.o) bubble(p.o, m.text); return; }
       if (!api.player()) return;
       if (m.t === 'parts') { if (!N.host && m.seed === N.round) api.setParts(m.list); return; }
       if (m.t === 'hit') return m.k ? window.__lbAdd('Kills', 1) : window.__ddHit(m.dmg, m.id);
       if (m.t === 'pos') { p.seen = Date.now(); p.stats = m.s; }
-      if (m.t === 'look') p.name = String(m.name).slice(0, 16);
+      if (m.t === 'look') { p.name = String(m.name).slice(0, 16); if (m.look) p.look = m.look; }
       if (m.t === 'look' && m.need) { if (m.to === id) lookText = ''; return; }
       if (m.t === 'pos' && !p.o && Date.now() - (p.asked || 0) > 2000) { p.asked = Date.now(); send({ t: 'look', need: true, to: m.id }); }
       if (m.t === 'look') {
@@ -150,10 +203,11 @@
   function tick() {
     requestAnimationFrame(tick); frames++;
     const api = window.__ddNet, me = api.player(), now = Date.now();
-    ui.style.display = top.style.display = me ? 'block' : 'none';
+    ui.style.display = me ? 'block' : 'none'; top.style.display = me ? 'flex' : 'none';
+    $('#studio').classList.toggle('net', !!me && !!ws);
     mine = mine || {};
     const voice = talkState(); if (me) showSpeaker(mine, null, voice);
-    if (!me || !document.getElementById('studio').classList.contains('gm')) { if (ws) leave(); return; }
+    if (!me || !document.getElementById('studio').classList.contains('gm')) { if (ws) leave(); ui.style.display = top.style.display = 'none'; $('#studio').classList.remove('net'); return; }
     Object.keys(peers).forEach(pid => { if (peers[pid].seen && now - peers[pid].seen > 6000) drop(pid); }); // frozen or vanished players
     const t = now + offset, seed = Math.floor(t / 82000), e = (t % 82000) / 1000;
     let h = seed; for (const c of room) h = (h * 31 + c.charCodeAt(0)) % 100003;
