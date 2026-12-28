@@ -2,8 +2,89 @@ const http = require('http'), fs = require('fs'), path = require('path');
 const { WebSocketServer } = require('ws');
 const PUB = path.join(__dirname, 'public');
 const ROOT = fs.existsSync(PUB) ? PUB : __dirname;
-const FILES = { '/': ['index.html', 'text/html'], '/index.html': ['index.html', 'text/html'], '/net.js': ['net.js', 'text/javascript'] };
+const FILES = { '/': ['index.html', 'text/html'], '/index.html': ['index.html', 'text/html'], '/net.js': ['net.js', 'text/javascript'], '/games.js': ['games.js', 'text/javascript'], '/friends.js': ['friends.js', 'text/javascript'] };
+const crypto = require('crypto');
+const db = require('./db');
+const games = {}, users = {};
+const store = () => db.save('games', games);
+const sha = s => crypto.createHash('sha256').update(String(s)).digest('hex');
+const inGame = id => [...wss.clients].filter(c => c.room === 'g:' + id);
+const kick = id => inGame(id).forEach(c => c.close(4001));
+function userApi(req, res) {
+  const url = new URL(req.url, 'http://x'), [, , , action, target] = url.pathname.split('/');
+  const send = (code, o) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
+  const key = String(req.headers['x-key'] || ''), all = Object.values(users);
+  const me = all.find(u => u.owner === sha(key));
+  const card = u => ({ id: u.id, name: u.name, face: u.face, skin: u.skin });
+  const save = () => db.save('users', users);
+  if (req.method === 'GET') {
+    const q = String(url.searchParams.get('q') || '').trim().toLowerCase().replace(/^#/, '');
+    return send(200, q ? all.filter(u => String(u.id) === q || u.name.toLowerCase().includes(q)).slice(0, 20).map(card) : []);
+  }
+  if (req.method !== 'POST' || key.length < 16) return send(403, { error: 'Log in first' });
+  if (action === 'me') {
+    let body = '';
+    req.on('data', c => { body += c; if (body.length > 1000) req.destroy(); });
+    req.on('end', () => {
+      try {
+        const b = JSON.parse(body), name = String(b.name);
+        if (!/^[A-Za-z0-9_]{3,16}$/.test(name) || /^guest/i.test(name)) return send(400, { error: 'That username cannot get an ID' });
+        let u = Object.values(users).find(x => x.owner === sha(key));
+        if (!u) {
+          if (Object.values(users).some(x => x.name.toLowerCase() === name.toLowerCase())) return send(409, { error: 'That username is already used online. Sign up with another name.' });
+          const id = Object.keys(users).length + 1;
+          if (id > 5000) return send(429, { error: 'User limit reached' });
+          u = users[id] = { id, name, owner: sha(key), friends: [], incoming: [] };
+        }
+        u.face = String(b.face).slice(0, 30); u.skin = Number(b.skin) || 0xf5cd30; save();
+        const pick = ids => ids.map(i => card(users[i]));
+        send(200, { id: u.id, friends: pick(u.friends), incoming: pick(u.incoming), sent: Object.values(users).filter(x => x.incoming.includes(u.id)).map(x => x.id) });
+      } catch (e) { send(400, { error: 'Bad request' }); }
+    });
+    return;
+  }
+  const o = Object.hasOwn(users, target || '') ? users[target] : null;
+  if (!me || !o || o === me) return send(404, { error: 'User not found' });
+  const drop = (list, id) => { const i = list.indexOf(id); if (i >= 0) list.splice(i, 1); return i >= 0; };
+  const befriend = () => { drop(me.incoming, o.id); drop(o.incoming, me.id); me.friends.push(o.id); o.friends.push(me.id); };
+  const friends = me.friends.includes(o.id);
+  if (action === 'request' && !friends) { if (me.incoming.includes(o.id)) befriend(); else if (!o.incoming.includes(me.id) && o.incoming.length < 100) o.incoming.push(me.id); }
+  else if (action === 'accept' && me.incoming.includes(o.id)) befriend();
+  else if (action === 'deny') drop(me.incoming, o.id);
+  else if (action === 'remove') { drop(me.friends, o.id); drop(o.friends, me.id); }
+  save(); send(200, {});
+}
+function api(req, res) {
+  const [, , , id, action] = req.url.split('?')[0].split('/');
+  const send = (code, o) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
+  const key = req.headers['x-key'] || '', g = Object.hasOwn(games, id || '') ? games[id] : null;
+  const mine = x => x.owner === sha(key);
+  if (id && !g) return send(404, { error: 'Game not found' });
+  if (req.method === 'GET') {
+    if (g) return g.off ? send(403, { error: 'This server is shut down' }) : send(200, { data: g.data });
+    return send(200, Object.entries(games).map(([i, x]) => ({ id: i, name: x.name, author: x.author, face: x.face, skin: x.skin, off: x.off, mine: mine(x), players: inGame(i).length })));
+  }
+  if (key.length < 16 || (g && !mine(g))) return send(403, { error: 'Only the owner can do that' });
+  if (g && req.method === 'DELETE') { kick(id); delete games[id]; store(); return send(200, {}); }
+  if (g && action === 'shutdown') { g.off = !g.off; if (g.off) kick(id); store(); return send(200, {}); }
+  const chunks = []; let size = 0;
+  req.on('data', c => { size += c.length; if (size > 2e6) return req.destroy(); chunks.push(c); });
+  req.on('end', () => {
+    try {
+      const b = JSON.parse(Buffer.concat(chunks));
+      if (!Array.isArray(JSON.parse(b.data).items)) throw 0;
+      if (g && req.method === 'PUT') { g.data = b.data; kick(id); store(); return send(200, { id }); }
+      if (req.method !== 'POST' || id) return send(400, { error: 'Bad request' });
+      if (Object.keys(games).length >= 200 || Object.values(games).filter(mine).length >= 10) return send(429, { error: 'Game limit reached' });
+      const n = crypto.randomBytes(4).toString('hex');
+      games[n] = { owner: sha(key), name: String(b.name || 'Untitled').slice(0, 30), author: String(b.author || 'Guest').slice(0, 16), face: String(b.face).slice(0, 30), skin: Number(b.skin) || 0xf5cd30, data: b.data };
+      store(); send(200, { id: n });
+    } catch (e) { send(400, { error: 'Could not save the game' }); }
+  });
+}
 const server = http.createServer((req, res) => {
+  if (/^\/api\/users(\/|\?|$)/.test(req.url)) return userApi(req, res);
+  if (/^\/api\/games(\/|\?|$)/.test(req.url)) return api(req, res);
   const f = FILES[req.url.split('?')[0]];
   if (!f) { res.writeHead(404); return res.end('Not found'); }
   res.writeHead(200, { 'Content-Type': f[1] + '; charset=utf-8', 'Cache-Control': 'no-cache' });
@@ -38,4 +119,7 @@ wss.on('connection', (ws, req) => {
 });
 // remove players whose connection silently died
 setInterval(() => wss.clients.forEach(ws => { if (!ws.alive) return ws.terminate(); ws.alive = false; ws.ping(); }), 10000);
-server.listen(process.env.PORT || 3000, () => console.log('Dedonni server running'));
+// load saved data first; stop if that fails, so new data never overwrites old
+Promise.all([db.load('games', games), db.load('users', users)])
+  .then(() => server.listen(process.env.PORT || 3000, () => console.log('Dedonni server running')))
+  .catch(e => { console.error(e.message); process.exit(1); });
