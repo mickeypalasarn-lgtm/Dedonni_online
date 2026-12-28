@@ -1830,8 +1830,8 @@ function redo(){if(testing)return out('Stop the test first');if(hp<hist.length-1
 const skey=(n)=>{let u='';try{u=localStorage.getItem('dd_session')||''}catch(e){}return (u?'bw07_studio_u_'+u+'_':'bw07_studio_')+n};
 function save(){try{localStorage.setItem(skey(slot),JSON.stringify(S));out('Saved to slot '+slot)}catch(e){out('Save failed: storage full (try smaller sounds)')}}
 function modal(title,opts){const m=$('#stuModal');$('#stuModal h3').textContent=title;const b=$('#stuMb');b.innerHTML='';opts.forEach(([l,f])=>{const x=E('button',null,l);x.onclick=()=>{m.style.display='none';f()};b.appendChild(x)});const c=E('button','cx','Cancel');c.onclick=()=>m.style.display='none';b.appendChild(c);m.style.display='flex'}
-function loadSlot(){modal('Load slot',[1,2,3].map(n=>['Slot '+n+(localStorage.getItem(skey(n))?'':' (empty)'),()=>{slot=n;const s=localStorage.getItem(skey(n));if(s){restore(s);commit();out('Loaded slot '+n)}else out('Slot '+n+' is empty - Save will use it')}]))}
-function publish(){save();const a=E('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S,null,1)],{type:'application/json'}));a.download='studio-project-slot'+slot+'.json';a.click();out('Published: project file downloaded')}
+function loadSlot(){modal('Load slot',[['Autosave',()=>{const s=localStorage.getItem(skey('auto'));if(s){restore(s);commit();out('Loaded autosave')}else out('No autosave yet')}],...[1,2,3].map(n=>['Slot '+n+(localStorage.getItem(skey(n))?'':' (empty)'),()=>{slot=n;const s=localStorage.getItem(skey(n));if(s){restore(s);commit();out('Loaded slot '+n)}else out('Slot '+n+' is empty - Save will use it')}])])}
+function publish(){save();if(window.__ddPublish)return window.__ddPublish(JSON.stringify(S),out);const a=E('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S,null,1)],{type:'application/json'}));a.download='studio-project-slot'+slot+'.json';a.click();out('Published: project file downloaded')}
 
 /* ---------- 3D ---------- */
 function initGL(){
@@ -2925,6 +2925,10 @@ function init(){
 function open(){$('#studio').style.display='flex';if(!ready)init();lw=0;last=performance.now();cancelAnimationFrame(raf);raf=requestAnimationFrame(loop)}
 function close(){if(testing)stopAll();$('#studio').style.display='none';cancelAnimationFrame(raf)}
 
+let backup=null;
+window.__ddStudio={play(d){open();if(testing)stopAll();backup=JSON.stringify(S);restore(d);$('#studio').classList.add('gm');startPlayer()},
+  leave(){close();$('#studio').classList.remove('gm');if(backup){restore(backup);backup=null}}};
+setInterval(()=>{if(ready&&!testing&&!backup&&$('#studio').style.display==='flex')try{localStorage.setItem(skey('auto'),JSON.stringify(S))}catch(e){}},20000);
 /* ===== R6 NPCs + visual Behavior editor + hotbar (additions; reuse r6(), mixer, hitBox, clips) ===== */
 const npcViz={};let npcs=[],bi=null,bhRun=null,bwire=null,hbSig='',invOpen=false;
 const nCol=(p,n)=>n==='Torso'?(p.torso??p.shirt):n==='Head'?(p.head??p.skin):n==='Left Arm'?(p.armL??p.skin):n==='Right Arm'?(p.armR??p.skin):n==='Left Leg'?(p.legL??p.pants):(p.legR??p.pants);
@@ -3865,5 +3869,7 @@ function draw(){const playing=window.__ddNet&&window.__ddNet.player(),gm=documen
 setInterval(draw,300);})();
 </script>
 <script src="net.js"></script>
+<script src="games.js"></script>
+<script src="friends.js"></script>
 </body>
 </html>
