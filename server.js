@@ -21,7 +21,7 @@ wss.on('connection', (ws, req) => {
   ws.on('error', () => {});
   ws.on('message', raw => {
     let m; try { m = JSON.parse(raw); } catch (e) { return; }
-    if (!m || !['pos', 'look', 'chat', 'voice', 'rtc', 'ping'].includes(m.t)) return;
+    if (!m || !['pos', 'parts', 'look', 'chat', 'voice', 'rtc', 'ping'].includes(m.t)) return;
     m.id = ws.id;
     if (m.t === 'ping') return out(ws, { t: 'pong', at: m.at, now: Date.now() });
     if (m.t === 'chat') {
