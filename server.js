@@ -18,6 +18,8 @@ wss.on('connection', (ws, req) => {
   ws.room = (new URL(req.url, 'http://x').searchParams.get('room') || 'lobby').slice(0, 20);
   ws.lastChat = 0;
   out(ws, { t: 'hi', id: ws.id, now: Date.now() });
+  ws.alive = true;
+  ws.on('pong', () => { ws.alive = true; });
   ws.on('error', () => {});
   ws.on('message', raw => {
     let m; try { m = JSON.parse(raw); } catch (e) { return; }
@@ -34,4 +36,6 @@ wss.on('connection', (ws, req) => {
   });
   ws.on('close', () => others(ws).forEach(c => out(c, { t: 'gone', id: ws.id })));
 });
+// remove players whose connection silently died
+setInterval(() => wss.clients.forEach(ws => { if (!ws.alive) return ws.terminate(); ws.alive = false; ws.ping(); }), 10000);
 server.listen(process.env.PORT || 3000, () => console.log('Dedonni server running'));
