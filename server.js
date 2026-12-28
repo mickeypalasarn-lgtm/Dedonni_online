@@ -63,6 +63,7 @@ function userApi(req, res) {
     res.writeHead(200, { 'Content-Type': 'image/jpeg', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'max-age=31536000' });
     return res.end(Buffer.from(u.pic, 'base64'));
   }
+  if (req.method === 'GET' && url.searchParams.has('needpw')) return send(200, { needPw: !!me && !me.pw });
   if (req.method === 'GET' && url.searchParams.has('name')) {
     const n = url.searchParams.get('name').toLowerCase();
     return send(200, { taken: all.some(u => u.name.toLowerCase() === n) });

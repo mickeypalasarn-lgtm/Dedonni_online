@@ -3652,13 +3652,14 @@ async function submit(){
  if(pw.length<6)return err('Password must be at least 6 characters');
  const k='dd_user_key_'+key;let uk=localStorage.getItem(k);
  if(!uk){uk=Array.from(crypto.getRandomValues(new Uint8Array(24)),b=>b.toString(16).padStart(2,'0')).join('')}
+ if(window.__needPw===key&&acc[key]&&await hash(acc[key].salt,pw)!==acc[key].hash)return err('Wrong password.');
  if(mode==='sign'&&pw!==$('acPass2').value)return err('Passwords do not match');
  try{
   const r=await fetch('/api/users/auth',{method:'POST',headers:{'x-key':uk},body:JSON.stringify({name,password:pw,mode})});
   const j=await r.json();if(!r.ok)return err(j.error);
   const salt=Math.random().toString(36).slice(2)+Date.now().toString(36);
   acc[key]=Object.assign({},acc[key],{name:j.name,salt,hash:await hash(salt,pw),created:(acc[key]||{}).created||Date.now()});
-  localStorage.setItem(k,uk);localStorage.setItem(AK,JSON.stringify(acc));localStorage.setItem(SK,key);
+  window.__needPw='';localStorage.setItem(k,uk);localStorage.setItem(AK,JSON.stringify(acc));localStorage.setItem(SK,key);
  }catch(e){return err('Could not reach the server. Try again.')}
  window.__bwAvatar.reload();hide();bar();
 }
@@ -3666,6 +3667,10 @@ $('acLoginTab').onclick=()=>show('login');$('acSignTab').onclick=()=>show('sign'
 $('acOk').onclick=submit;$('acCancel').onclick=hide;
 ['acUser','acPass','acPass2'].forEach(i=>$(i).addEventListener('keydown',e=>{if(e.key==='Enter')submit()}));
 bar();
+/* older accounts have an ID online but no password yet: ask for it once */
+(async()=>{const key=cur(),a=rd()[key],uk=localStorage.getItem('dd_user_key_'+key);if(!a||!uk)return;
+ try{const j=await(await fetch('/api/users?needpw=1',{headers:{'x-key':uk}})).json();if(!j.needPw)return;
+  window.__needPw=key;show('login');$('acUser').value=a.name;$('acctErr').textContent='Type your password once to use this account on other devices.'}catch(e){}})();
 })();
 </script>
 <div id="gameDetail"><button id="gdBack">◀</button><div id="gdPanel"><div id="gdLeft"><div id="gdImg"><span>🌋</span><span>🌪️</span><span>🌧️</span></div><div id="gdDesc">SURVIVE THE DISASTER OR YOU WILL DIED</div></div><div id="gdRight"><h2>Disaster survivals</h2><button class="gdBtn" id="gdSolo" style="background:#00ff00">Play solo</button><button class="gdBtn" id="gdMulti" style="background:#00aaff">Multiplayer (beta)</button><div id="gdMsg"></div></div></div></div>
