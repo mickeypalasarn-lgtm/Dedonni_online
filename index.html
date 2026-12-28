@@ -3572,13 +3572,15 @@ window.__ddNet={
  player:()=>pl,
  look:()=>({face:window.__bwAvatar.config().face,hat:pl.hatCfg,shape:pl.shape,body:pl.body||'normal',shirt:pl.shirt||null,pants:pl.pants||null,
   col:{skin:PS.skin,shirt:PS.shirt,pants:PS.pants,arms:PS.arms},acc:pl.acc.map(a=>({kind:a.kind,color:a.color,body:!!a.body}))}),
- pose:()=>({g:[...pl.pos.toArray(),pl.g.rotation.x,pl.g.rotation.y,pl.g.rotation.z],p:Object.values(pl.d).map(o=>[...o.position.toArray(),o.rotation.x,o.rotation.y,o.rotation.z])}),
+ pose:()=>({w:pl.tool?pl.tool.name:'',g:[...pl.pos.toArray(),pl.g.rotation.x,pl.g.rotation.y,pl.g.rotation.z],p:Object.values(pl.d).map(o=>[...o.position.toArray(),o.rotation.x,o.rotation.y,o.rotation.z])}),
  make:L=>{const A=window.__bwAvatar,g=new THREE.Group(),d=r6(g,L.col);d.Handle.visible=false;sc.add(g);
   const hm=d.Head.userData.m,f=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:A.face(L.face),transparent:true}));f.position.z=.71;hm.add(f);
   const me=pl,ps=PS;pl={g,d,acc:[],faceMesh:f,hatO:null,hatCfg:L.hat,shape:'default',shirt:L.shirt,pants:L.pants};PS=L.col;
   try{setHeadShape(L.shape||'default');setBodyType(L.body);(L.acc||[]).forEach(a=>{const o=A.acc(a.kind,a.color,L.shape);if(a.body)d.Torso.add(o);else{A.fit(o,L.shape,1);hm.add(o)}})}catch(e){console.warn(e)}finally{pl=me;PS=ps}
   return{g,d}},
- apply:(o,m)=>{o.g.position.fromArray(m.g);o.g.rotation.set(m.g[3],m.g[4],m.g[5]);Object.values(o.d).forEach((q,i)=>{const v=m.p[i];if(v){q.position.fromArray(v);q.rotation.set(v[3],v[4],v[5])}})},
+ apply:(o,m)=>{if((m.w||'')!==(o.w||'')){o.w=m.w;if(o.tool){o.tool.parent.remove(o.tool);o.tool=null}
+   const t=m.w&&S.items.find(i=>i.cls==='Tool'&&i.name===m.w),mm=t&&toolModel(t);if(mm){attachToHand(mm,m.w,t.p.grip,holdFor(m.w));o.d['Right Arm'].add(mm);o.tool=mm}}
+  o.g.position.fromArray(m.g);o.g.rotation.set(m.g[3],m.g[4],m.g[5]);Object.values(o.d).forEach((q,i)=>{const v=m.p[i];if(v){q.position.fromArray(v);q.rotation.set(v[3],v[4],v[5])}})},
  remove:o=>sc.remove(o.g),attach:(o,s)=>(o?o.g:pl.g).add(s),
  round:(kind,e,seed)=>{if(!pl)return null;
   if(isSw()){PS.speed=16;PS.jump=50;return true}

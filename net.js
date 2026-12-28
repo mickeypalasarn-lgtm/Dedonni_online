@@ -112,7 +112,14 @@
   };
 
   // ---------- network ----------
+  function leave() {
+    const old = ws; ws = null; N.on = false; N.round = null; lookText = '';
+    if (old) { old.onclose = old.onmessage = old.onopen = null; old.close(); }
+    Object.keys(peers).forEach(drop); voiceOff();
+  }
+  addEventListener('pagehide', leave);
   function connect() {
+    if (!N.on || (ws && ws.readyState < 2)) return;
     ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/?room=' + encodeURIComponent(room));
     ws.onmessage = e => {
       const m = JSON.parse(e.data), api = window.__ddNet;
@@ -127,6 +134,8 @@
       if (m.t === 'hit') return m.k ? window.__lbAdd('Kills', 1) : window.__ddHit(m.dmg, m.id);
       if (m.t === 'pos') { p.seen = Date.now(); p.stats = m.s; }
       if (m.t === 'look') p.name = String(m.name).slice(0, 16);
+      if (m.t === 'look' && m.need) { if (m.to === id) lookText = ''; return; }
+      if (m.t === 'pos' && !p.o && Date.now() - (p.asked || 0) > 2000) { p.asked = Date.now(); send({ t: 'look', need: true, to: m.id }); }
       if (m.t === 'look') {
         const isNew = !p.o;
         if (p.o) api.remove(p.o);
@@ -137,13 +146,15 @@
     ws.onclose = () => { Object.keys(peers).forEach(drop); voiceOff(); line('Disconnected. Reconnecting…'); setTimeout(connect, 3000); };
     ws.onopen = () => { lookText = ''; line('Joined room ' + room); };
   }
+  let ticking = false;
   function tick() {
     requestAnimationFrame(tick); frames++;
     const api = window.__ddNet, me = api.player(), now = Date.now();
     ui.style.display = top.style.display = me ? 'block' : 'none';
     mine = mine || {};
     const voice = talkState(); if (me) showSpeaker(mine, null, voice);
-    if (!me) { Object.values(peers).forEach(p => { if (p.o) api.remove(p.o); p.o = null; }); lookText = ''; return; }
+    if (!me || !document.getElementById('studio').classList.contains('gm')) { if (ws) leave(); return; }
+    Object.keys(peers).forEach(pid => { if (peers[pid].seen && now - peers[pid].seen > 6000) drop(pid); }); // frozen or vanished players
     const t = now + offset, seed = Math.floor(t / 82000), e = (t % 82000) / 1000;
     let h = seed; for (const c of room) h = (h * 31 + c.charCodeAt(0)) % 100003;
     if (!api.round(KINDS[h % KINDS.length], e, seed) && e >= 5) wait.textContent = 'Next round in ' + Math.ceil(82 - e) + 's';
@@ -172,7 +183,7 @@
     if (window.__mode === 'sword') room = ('s:' + room).slice(0, 20);
     N.peers = peers; N.name = name; N.kill = to => send({ t: 'hit', to, k: 1 }); N.hit = (to, dmg) => send({ t: 'hit', to, dmg });
     window.__ddGame.start();
-    if (!ws) { connect(); tick(); }
+    if (ws) leave(); N.on = true; connect(); if (!ticking) { ticking = true; tick(); }
   };
   $('#gdSolo').addEventListener('click', () => { if (N.on) location.reload(); });
 
