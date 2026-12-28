@@ -21,7 +21,7 @@ wss.on('connection', (ws, req) => {
   ws.on('error', () => {});
   ws.on('message', raw => {
     let m; try { m = JSON.parse(raw); } catch (e) { return; }
-    if (!m || !['pos', 'parts', 'look', 'chat', 'voice', 'rtc', 'ping'].includes(m.t)) return;
+    if (!m || !['pos', 'parts', 'look', 'chat', 'voice', 'rtc', 'hit', 'ping'].includes(m.t)) return;
     m.id = ws.id;
     if (m.t === 'ping') return out(ws, { t: 'pong', at: m.at, now: Date.now() });
     if (m.t === 'chat') {
@@ -30,7 +30,7 @@ wss.on('connection', (ws, req) => {
       m.text = String(m.text || '').slice(0, 120);
       m.name = String(m.name || 'Player').slice(0, 16);
     }
-    others(ws).forEach(c => { if (m.t !== 'rtc' || c.id === m.to) out(c, m); });
+    others(ws).forEach(c => { if ((m.t !== 'rtc' && m.t !== 'hit') || c.id === m.to) out(c, m); });
   });
   ws.on('close', () => others(ws).forEach(c => out(c, { t: 'gone', id: ws.id })));
 });
