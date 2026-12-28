@@ -2,7 +2,7 @@ const http = require('http'), fs = require('fs'), path = require('path');
 const { WebSocketServer } = require('ws');
 const PUB = path.join(__dirname, 'public');
 const ROOT = fs.existsSync(PUB) ? PUB : __dirname;
-const FILES = { '/': ['index.html', 'text/html'], '/index.html': ['index.html', 'text/html'], '/net.js': ['net.js', 'text/javascript'], '/games.js': ['games.js', 'text/javascript'], '/friends.js': ['friends.js', 'text/javascript'] };
+const FILES = { '/': ['index.html', 'text/html'], '/index.html': ['index.html', 'text/html'], '/net.js': ['net.js', 'text/javascript'], '/games.js': ['games.js', 'text/javascript'], '/friends.js': ['friends.js', 'text/javascript'], '/home.js': ['home.js', 'text/javascript'] };
 const crypto = require('crypto');
 const db = require('./db');
 const games = {}, users = {};
