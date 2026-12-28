@@ -3632,6 +3632,8 @@ async function submit(){
  try{
   if(mode==='sign'){
    if(acc[key])return err('That username is taken');
+   let taken=false;try{taken=(await(await fetch('/api/users?name='+encodeURIComponent(name))).json()).taken}catch(e){return err('Could not check the username. Try again.')}
+   if(taken)return err('That username is taken');
    if(pw!==$('acPass2').value)return err('Passwords do not match');
    const salt=Math.random().toString(36).slice(2)+Date.now().toString(36);
    acc[key]={name,salt,hash:await hash(salt,pw),created:Date.now()};

@@ -17,6 +17,10 @@ function userApi(req, res) {
   const me = all.find(u => u.owner === sha(key));
   const card = u => ({ id: u.id, name: u.name, face: u.face, skin: u.skin });
   const save = () => db.save('users', users);
+  if (req.method === 'GET' && url.searchParams.has('name')) {
+    const n = url.searchParams.get('name').toLowerCase();
+    return send(200, { taken: all.some(u => u.name.toLowerCase() === n) });
+  }
   if (req.method === 'GET') {
     const q = String(url.searchParams.get('q') || '').trim().toLowerCase().replace(/^#/, '');
     return send(200, q ? all.filter(u => String(u.id) === q || u.name.toLowerCase().includes(q)).slice(0, 20).map(card) : []);
