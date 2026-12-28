@@ -58,6 +58,7 @@
       await call('', 'POST', Object.assign({ name, data }, me())); out('Published online: ' + name); await list();
     } catch (e) { alert('Publish failed: ' + e.message); }
   };
-  const card = $('#gcDisaster');
-  button(card.parentNode, 'Online games', '#5f1', () => list());
+  window.__ddGames = { fetch: () => call(''), list, play: g => {
+    if (g.mine || confirm('This game was made by another player and its scripts can access your saved data on this site. Play it only if you trust them.')) play(g.id).catch(e => alert(e.message));
+  } };
 })();

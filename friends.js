@@ -12,7 +12,7 @@
     const j = await r.json(); if (!r.ok) throw Error(j.error); return j;
   };
 
-  const box = document.createElement('div'); box.style.cssText = 'max-width:420px;margin:8px auto;padding:0 8px;font:13px Arial;color:#000'; bar.after(box);
+  const box = document.createElement('div'); box.style.cssText = 'display:none;position:fixed;inset:0;z-index:9000;background:#c6c6c6;overflow:auto;padding:12px;font:13px Arial;color:#000'; document.body.appendChild(box);
   const idLine = el('div', box, 'text-align:center;font-weight:700;margin-bottom:4px');
   const row = el('div', box, 'display:flex;gap:4px');
   const input = el('input', row, 'flex:1;min-width:0;font-size:16px;padding:6px;border:2px solid #000'); input.placeholder = 'Search username or user ID';
@@ -21,7 +21,9 @@
   let state = null, view = '';
   button(row, 'Search', '#6af', () => search());
   const fBtn = button(row, 'Friends', '#5f1', async () => { view = view === 'friends' ? '' : 'friends'; await refresh(); });
-  const results = el('div', box, 'max-height:260px;overflow-y:auto');
+  const results = el('div', box, '');
+  button(box, 'Close', '#fff', () => { box.style.display = 'none'; }).style.marginTop = '8px';
+  window.__ddFriends = { open: () => { box.style.display = 'block'; view = 'friends'; refresh(); }, state: () => state };
   input.onkeydown = e => { if (e.key === 'Enter') search().catch(x => { idLine.textContent = x.message; }); };
 
   function person(u) {
