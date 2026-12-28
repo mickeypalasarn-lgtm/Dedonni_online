@@ -3321,9 +3321,9 @@ function loadMap(){if(pl)return out('Stop the player first');S.items=S.items.fil
   cam.t.set(0,6,-40);cam.d=160;full();commit();out('Disaster map loaded (Ground + spawns are fixed; everything else is Detachable)')}
 function disHud(t){let h=$('#disHud');if(!h){h=E('div');h.id='disHud';h.style.cssText='position:absolute;top:44px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.7);color:#fff;padding:5px 12px;border-radius:5px;font:700 14px Arial;z-index:6;pointer-events:none;white-space:nowrap';$('#stuVp').appendChild(h)}h.style.display=t?'block':'none';h.textContent=t||''}
 function disWarn(t){let w=$('#disWarn');if(!w){w=E('div');w.id='disWarn';$('#stuVp').appendChild(w)}w.style.display=t?'flex':'none';w.textContent=t?'WARNING: '+t:'';if(t)w.style.fontSize=Math.max(12,w.clientWidth*.059)+'px'}
-function startRound(){if(!S.items.some(i=>i.p.map))return out('Load the disaster map first');if(!pl)startPlayer();if(!pl)return;endRound(true);
-  const sv=$('#disSel')?$('#disSel').value:'Random',kind=sv==='Random'?disN[Math.floor(Math.random()*disN.length)]:sv,snap={};S.items.forEach(i=>{if(i.p.det)snap[i.id]=JSON.stringify(i.p)});
-  D={kind,dur:Math.max(10,+($('#disLen')?$('#disLen').value:60)||60),t:0,phase:'lobby',cd:5,snap,fx:[],b:[],acc:0,hc:0,gp:S.items.find(i=>i.name==='Game spawn')};pl.dead=0;pl.vel.set(0,0,0);if(pl.sp)pl.pos.copy(pl.sp)}
+function startRound(forced){if(window.__net&&window.__net.on&&!forced)return;if(!S.items.some(i=>i.p.map))return out('Load the disaster map first');if(!pl)startPlayer();if(!pl)return;endRound(true);
+  const sv=forced||($('#disSel')?$('#disSel').value:'Random'),kind=sv==='Random'?disN[Math.floor(Math.random()*disN.length)]:sv,snap={};S.items.forEach(i=>{if(i.p.det)snap[i.id]=JSON.stringify(i.p)});
+  D={kind,dur:forced?60:Math.max(10,+($('#disLen')?$('#disLen').value:60)||60),t:0,phase:'lobby',cd:5,snap,fx:[],b:[],acc:0,hc:0,gp:S.items.find(i=>i.name==='Game spawn')};pl.dead=0;pl.vel.set(0,0,0);if(pl.sp)pl.pos.copy(pl.sp)}
 function resetMap(){if(!D)return;S.items.forEach(i=>{if(D.snap[i.id])i.p=JSON.parse(D.snap[i.id])});sync()}
 function disEnd(){if(!D)return;D.fx.forEach(o=>sc.remove(o));D.fx=[];D.b=[];sc.background.set(0xbfe9ff);shk=0;disWarn('')}
 function endRound(force,msg){if(!D)return;disEnd();if(force){resetMap();D=null;disHud('');return}D.phase='end';D.t=0;disHud(msg);out(msg)}
@@ -3364,7 +3364,7 @@ function disPrep(dt){const k=D.kind,f=Math.min(1,D.t/PREP),e=f*f*(3-2*f);
   if(k==='Earthquake')shk=.2+e*.5;
   if(k==='Flood'||k==='Acid Rain'){sc.background.set(0xbfe9ff).lerp(D.skyc,e);D.cm.color.set(0xffffff).lerp(D.cc,e)}}
 function disTick(dt){const k=D.kind,P=pl;D.hc-=dt;
-  dparts(false).forEach(i=>{if(!i.p.anch&&D.hc<=0&&Math.hypot(i.p.vel[0],i.p.vel[1],i.p.vel[2])>10&&hitBox(i,P.pos.x,P.pos.y,P.pos.z,1.5,5)){hurt(10);D.hc=.6}});
+  dparts(false).forEach(i=>{if(!i.p.anch&&D.hc<=0&&Math.hypot(i.p.vel[0],i.p.vel[1],i.p.vel[2])>10&&hitBox(i,P.pos.x,P.pos.y+2,P.pos.z,1,2)){hurt(10);D.hc=.6}});
   if(k==='Flood'){const wl=5.4+D.t/D.dur*26;D.wm.position.y=wl;P.pos.x=Math.max(-135,Math.min(135,P.pos.x));P.pos.z=Math.max(-165,Math.min(70,P.pos.z));
     if(P.pos.y<wl){P.vel.y+=185*dt;if(P.vel.y>14)P.vel.y=14;if(keys.Space||P.jump)P.vel.y=Math.max(P.vel.y,22)}
     if(P.pos.y+4.5<wl){D.air-=dt;if(D.air<=0)hurt(15*dt)}else D.air=Math.min(8,D.air+dt*4);
@@ -3527,7 +3527,22 @@ function sfxWalk(on,rate){
   const ln=Math.max(1,t.len||(S.anim.clips.Walk&&S.anim.clips.Walk.len)||40),f=t.f%ln;
   if(walkPf!==null)STEP_FR.forEach(c=>{if(f>=walkPf?(c>walkPf&&c<=f):(c>walkPf||c<=f))sfxStep(rate)});
   walkPf=f}
-window.__ddNet={player:()=>pl,scene:()=>sc,look:()=>PS,make:c=>{const g=new THREE.Group();r6(g,c).Handle.visible=false;sc.add(g);return g}};
+window.__ddNet={player:()=>pl,
+ look:()=>({face:window.__bwAvatar.config().face,hat:pl.hatCfg,shape:pl.shape,body:pl.body||'normal',shirt:pl.shirt||null,pants:pl.pants||null,
+  col:{skin:PS.skin,shirt:PS.shirt,pants:PS.pants,arms:PS.arms},acc:pl.acc.map(a=>({kind:a.kind,color:a.color,body:!!a.body}))}),
+ pose:()=>({g:[...pl.pos.toArray(),pl.g.rotation.x,pl.g.rotation.y,pl.g.rotation.z],p:Object.values(pl.d).map(o=>[...o.position.toArray(),o.rotation.x,o.rotation.y,o.rotation.z])}),
+ make:L=>{const A=window.__bwAvatar,g=new THREE.Group(),d=r6(g,L.col);d.Handle.visible=false;sc.add(g);
+  const hm=d.Head.userData.m,f=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:A.face(L.face),transparent:true}));f.position.z=.71;hm.add(f);
+  const me=pl,ps=PS;pl={g,d,acc:[],faceMesh:f,hatO:null,hatCfg:L.hat,shape:'default',shirt:L.shirt,pants:L.pants};PS=L.col;
+  try{setHeadShape(L.shape||'default');setBodyType(L.body);(L.acc||[]).forEach(a=>{const o=A.acc(a.kind,a.color,L.shape);if(a.body)d.Torso.add(o);else{A.fit(o,L.shape,1);hm.add(o)}})}catch(e){console.warn(e)}finally{pl=me;PS=ps}
+  return{g,d}},
+ apply:(o,m)=>{o.g.position.fromArray(m.g);o.g.rotation.set(m.g[3],m.g[4],m.g[5]);Object.values(o.d).forEach((q,i)=>{const v=m.p[i];if(v){q.position.fromArray(v);q.rotation.set(v[3],v[4],v[5])}})},
+ remove:o=>sc.remove(o.g),attach:(o,s)=>(o?o.g:pl.g).add(s),
+ round:(kind,e,seed)=>{if(!pl)return null;
+  if(e<5){if(window.__net.round!==seed&&(!D||D.phase==='end')){if(D){resetMap();D=null}window.__net.round=seed;startRound(kind)}}
+  if(D&&window.__net.round===seed){const base={lobby:0,prep:5,run:15}[D.phase];if(base!==undefined)D.t=Math.max(0,e-base);
+   if(D.tw&&D.phase!=='end'){D.tw.position.x=Math.sin(e*.13+seed)*100;D.tw.position.z=-50+Math.cos(e*.17+seed*2)*90;D.wt=9}}
+  return !!D}};
 window.__ddGame={start:gameStart,stop:gameStop};
 $('#stuHomeBtn').onclick=open;
 })();
