@@ -106,7 +106,7 @@
     requestAnimationFrame(tick); frames++;
     const api = window.__ddNet, me = api.player(), now = Date.now();
     ui.style.display = me ? 'block' : 'none';
-    if (!me) { Object.values(peers).forEach(p => { p.o = null; }); lookText = ''; return; }
+    if (!me) { Object.values(peers).forEach(p => { if (p.o) api.remove(p.o); p.o = null; }); lookText = ''; return; }
     const t = now + offset, seed = Math.floor(t / 82000), e = (t % 82000) / 1000;
     let h = seed; for (const c of room) h = (h * 31 + c.charCodeAt(0)) % 100003;
     if (!api.round(KINDS[h % KINDS.length], e, seed) && e >= 5) dbg.dataset.wait = 'Next round in ' + Math.ceil(82 - e) + 's';
@@ -126,9 +126,10 @@
   }, 1000);
 
   $('#gdMulti').onclick = () => {
-    const n = prompt('Your name:', 'Player'); if (n === null) return;
+    let user = '';
+    try { user = JSON.parse(localStorage.getItem('dd_accounts'))[localStorage.getItem('dd_session')].name; } catch (e) {}
     const r = prompt('Room code (friends type the same one):', 'lobby'); if (r === null) return;
-    name = n.trim().slice(0, 16) || 'Player'; room = r.trim().toLowerCase().slice(0, 20) || 'lobby';
+    name = user || 'Guest' + Math.floor(1000 + Math.random() * 9000); room = r.trim().toLowerCase().slice(0, 20) || 'lobby';
     N.on = true;
     window.__ddGame.start();
     if (!ws) { connect(); tick(); }
