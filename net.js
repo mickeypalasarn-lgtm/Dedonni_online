@@ -124,7 +124,9 @@
       if (m.t === 'chat') { line(m.name + ': ' + m.text); if (p.o) bubble(p.o, m.text); return; }
       if (!api.player()) return;
       if (m.t === 'parts') { if (!N.host && m.seed === N.round) api.setParts(m.list); return; }
-      if (m.t === 'pos') p.seen = Date.now();
+      if (m.t === 'hit') return m.k ? window.__lbAdd('Kills', 1) : window.__ddHit(m.dmg, m.id);
+      if (m.t === 'pos') { p.seen = Date.now(); p.stats = m.s; }
+      if (m.t === 'look') p.name = String(m.name).slice(0, 16);
       if (m.t === 'look') {
         const isNew = !p.o;
         if (p.o) api.remove(p.o);
@@ -148,7 +150,7 @@
     else wait.textContent = '';
     N.host = !Object.entries(peers).some(([pid, p]) => +pid < id && now - p.seen < 2000);
     if (N.host && now - lastParts > 150) { lastParts = now; const list = api.parts(); if (list) send({ t: 'parts', seed: N.round, list }); }
-    if (now - lastPos > 66) { lastPos = now; send(Object.assign({ t: 'pos', v: voice }, api.pose())); }
+    if (now - lastPos > 66) { lastPos = now; send(Object.assign({ t: 'pos', v: voice, s: window.__lbStats() }, api.pose())); }
     if (now - lastLook > 1000) {
       lastLook = now;
       const look = api.look(), s = JSON.stringify(look);
@@ -165,8 +167,10 @@
     let user = '';
     try { user = JSON.parse(localStorage.getItem('dd_accounts'))[localStorage.getItem('dd_session')].name; } catch (e) {}
     const r = prompt('Room code (friends type the same one):', 'lobby'); if (r === null) return;
-    name = user || 'Guest' + Math.floor(1000 + Math.random() * 9000); room = r.trim().toLowerCase().slice(0, 20) || 'lobby';
+    name = user || window.__guest(); room = r.trim().toLowerCase().slice(0, 20) || 'lobby';
     N.on = true;
+    if (window.__mode === 'sword') room = ('s:' + room).slice(0, 20);
+    N.peers = peers; N.name = name; N.kill = to => send({ t: 'hit', to, k: 1 }); N.hit = (to, dmg) => send({ t: 'hit', to, dmg });
     window.__ddGame.start();
     if (!ws) { connect(); tick(); }
   };
