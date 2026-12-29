@@ -3622,57 +3622,17 @@ $('#stuHomeBtn').onclick=open;
 <div id="acctModal"><div class="box bevel">
  <div class="row"><button id="acLoginTab" class="bevel on">Log in</button><button id="acSignTab" class="bevel">Sign up</button></div>
  <input id="acUser" placeholder="Username (3-16: letters, numbers, _)" maxlength="16" autocomplete="username" autocapitalize="off">
+ <input id="acEmail" type="email" placeholder="Email address (Gmail, Outlook, etc.)" autocomplete="email" style="display:none">
  <input id="acPass" type="password" placeholder="Password (min 6)" autocomplete="current-password">
  <input id="acPass2" type="password" placeholder="Confirm password" autocomplete="new-password" style="display:none">
+ <div id="acVerifyPanel" style="display:none"><strong>Verify your email</strong><div style="font-size:12px">We sent a 6-digit code to <span id="acVerifyEmail"></span>.</div><input id="acCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code"><div class="row"><button id="acVerifyBtn" class="bevel">Verify email</button><button id="acResend" class="bevel">Resend code</button></div></div>
  <div id="acctErr"></div>
+ <div id="acFormPanel">
  <div class="row"><button id="acOk" class="bevel">Log in</button><button id="acCancel" class="bevel">Cancel</button></div>
+ </div>
  <div style="font-size:10px;color:#444">Your account works on any browser. Avatar and Studio saves stay on this device.</div>
 </div></div>
-<script>
-(function(){
-"use strict";
-const AK='dd_accounts',SK='dd_session',$=id=>document.getElementById(id);
-const rd=()=>{try{return JSON.parse(localStorage.getItem(AK))||{}}catch(e){return{}}};
-const cur=()=>{try{return localStorage.getItem(SK)||''}catch(e){return''}};
-async function hash(salt,pw){const s=salt+':'+pw;
- if(window.crypto&&crypto.subtle){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return Array.from(new Uint8Array(b)).map(x=>x.toString(16).padStart(2,'0')).join('')}
- let h=5381;for(let i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))>>>0;return 'x'+h.toString(16)}
-let mode='login';
-function bar(){const u=cur(),a=rd()[u],b=$('acctBar');
- b.innerHTML=u&&a?'<span>👤 '+a.name.replace(/[<>&]/g,'')+'</span><button class="bevel" id="acOut">Log out</button>':'<span>👤 Guest (progress not tied to an account)</span><button class="bevel" id="acIn">Log in / Sign up</button>';
- if($('acOut'))$('acOut').onclick=()=>{localStorage.removeItem(SK);window.__bwAvatar.reload();bar()};
- if($('acIn'))$('acIn').onclick=()=>show('login')}
-function show(m){mode=m;$('acctModal').style.display='flex';$('acctErr').textContent='';
- $('acLoginTab').classList.toggle('on',m==='login');$('acSignTab').classList.toggle('on',m==='sign');
- $('acPass2').style.display=m==='sign'?'':'none';$('acOk').textContent=m==='sign'?'Create account':'Log in';$('acUser').focus()}
-const hide=()=>{$('acctModal').style.display='none';['acUser','acPass','acPass2'].forEach(i=>$(i).value='')};
-async function submit(){
- const name=$('acUser').value.trim(),pw=$('acPass').value,key=name.toLowerCase(),acc=rd(),err=m=>{$('acctErr').textContent=m};
- if(!/^[A-Za-z0-9_]{3,16}$/.test(name))return err('Username must be 3-16 letters, numbers or _');
- if(pw.length<6)return err('Password must be at least 6 characters');
- const k='dd_user_key_'+key;let uk=localStorage.getItem(k);
- if(!uk){uk=Array.from(crypto.getRandomValues(new Uint8Array(24)),b=>b.toString(16).padStart(2,'0')).join('')}
- if(window.__needPw===key&&acc[key]&&await hash(acc[key].salt,pw)!==acc[key].hash)return err('Wrong password.');
- if(mode==='sign'&&pw!==$('acPass2').value)return err('Passwords do not match');
- try{
-  const r=await fetch('/api/users/auth',{method:'POST',headers:{'x-key':uk},body:JSON.stringify({name,password:pw,mode})});
-  const j=await r.json();if(!r.ok)return err(j.error);
-  const salt=Math.random().toString(36).slice(2)+Date.now().toString(36);
-  acc[key]=Object.assign({},acc[key],{name:j.name,salt,hash:await hash(salt,pw),created:(acc[key]||{}).created||Date.now()});
-  window.__needPw='';localStorage.setItem(k,uk);localStorage.setItem(AK,JSON.stringify(acc));localStorage.setItem(SK,key);
- }catch(e){return err('Could not reach the server. Try again.')}
- window.__bwAvatar.reload();hide();bar();
-}
-$('acLoginTab').onclick=()=>show('login');$('acSignTab').onclick=()=>show('sign');
-$('acOk').onclick=submit;$('acCancel').onclick=hide;
-['acUser','acPass','acPass2'].forEach(i=>$(i).addEventListener('keydown',e=>{if(e.key==='Enter')submit()}));
-bar();
-/* older accounts have an ID online but no password yet: ask for it once */
-(async()=>{const key=cur(),a=rd()[key],uk=localStorage.getItem('dd_user_key_'+key);if(!a||!uk)return;
- try{const j=await(await fetch('/api/users?needpw=1',{headers:{'x-key':uk}})).json();if(!j.needPw)return;
-  window.__needPw=key;show('login');$('acUser').value=a.name;$('acctErr').textContent='Type your password once to use this account on other devices.'}catch(e){}})();
-})();
-</script>
+<script src="/account.js"></script>
 <div id="gameDetail"><button id="gdBack">◀</button><div id="gdPanel"><div id="gdLeft"><div id="gdImg"><span>🌋</span><span>🌪️</span><span>🌧️</span></div><div id="gdDesc">SURVIVE THE DISASTER OR YOU WILL DIED</div></div><div id="gdRight"><h2>Disaster survivals</h2><button class="gdBtn" id="gdSolo" style="background:#00ff00">Play solo</button><button class="gdBtn" id="gdMulti" style="background:#00aaff">Multiplayer (beta)</button><div id="gdMsg"></div></div></div></div>
 <script>
 (function(){const $=s=>document.querySelector(s);

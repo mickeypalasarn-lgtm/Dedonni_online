@@ -2,7 +2,7 @@ const http = require('http'), fs = require('fs'), path = require('path');
 const { WebSocketServer } = require('ws');
 const PUB = path.join(__dirname, 'public');
 const ROOT = fs.existsSync(PUB) ? PUB : __dirname;
-const FILES = { '/': ['index.html', 'text/html'], '/index.html': ['index.html', 'text/html'], '/net.js': ['net.js', 'text/javascript'], '/games.js': ['games.js', 'text/javascript'], '/friends.js': ['friends.js', 'text/javascript'], '/home.js': ['home.js', 'text/javascript'] };
+const FILES = { '/': ['index.html', 'text/html'], '/index.html': ['index.html', 'text/html'], '/net.js': ['net.js', 'text/javascript'], '/games.js': ['games.js', 'text/javascript'], '/friends.js': ['friends.js', 'text/javascript'], '/home.js': ['home.js', 'text/javascript'], '/account.js': ['account.js', 'text/javascript'] };
 const crypto = require('crypto');
 const db = require('./db');
 const games = {}, users = {};
@@ -11,8 +11,24 @@ const sha = s => crypto.createHash('sha256').update(String(s)).digest('hex');
 const inGame = id => [...wss.clients].filter(c => c.room === 'g:' + id);
 const kick = id => inGame(id).forEach(c => c.close(4001));
 const has = (u, h) => u.owner === h || (u.keys || []).includes(h);
-const byKey = k => k ? Object.values(users).find(u => has(u, sha(k))) : null;
+const byKey = k => k ? Object.values(users).find(u => u.verified !== false && has(u, sha(k))) : null;
 const scrypt = require('util').promisify(crypto.scrypt);
+const nodemailer = require('nodemailer');
+const mailer = process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD ? nodemailer.createTransport({ service: 'gmail', auth: { user: process.env.GMAIL_USER, pass: process.env.GMAIL_APP_PASSWORD } }) : null;
+const codeSecret = process.env.EMAIL_CODE_SECRET || '';
+const makeCode = () => String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+const codeDigest = (name, code) => crypto.createHmac('sha256', codeSecret).update(name.toLowerCase() + ':' + code).digest();
+async function sendVerification(u, code) {
+  if (!mailer || codeSecret.length < 32) throw Error('Email is not configured. Set GMAIL_USER, GMAIL_APP_PASSWORD and EMAIL_CODE_SECRET.');
+  await mailer.sendMail({
+    from: { name: 'DEDONNI CO.', address: process.env.GMAIL_USER },
+    to: u.email,
+    subject: 'Your Dedonni verification code',
+    text: `Hello ${u.name},\n\nYour Dedonni verification code is ${code}. It expires in 10 minutes.\n\nIf you did not create this account, you can ignore this email.\n\nDEDONNI CO. — Account Services`,
+    html: `<div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;padding:24px;color:#222"><h2>DEDONNI CO.</h2><h3>Verify your Dedonni account</h3><p>Hello ${String(u.name).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&#39;'}[c]))},</p><p>Your six-digit verification code is:</p><div style="font-size:32px;font-weight:bold;letter-spacing:8px;background:#f2f2f2;padding:18px;text-align:center;border-radius:8px">${code}</div><p>This code expires in 10 minutes.</p><p>If you did not request this, you can ignore this email.</p><hr><small>DEDONNI CO. · Account Services</small></div>`
+  });
+}
+
 const fails = {}; // wrong password attempts per name, to slow down guessing
 async function auth(b, key) {
   const name = String(b.name), pw = String(b.password), low = name.toLowerCase();
@@ -24,14 +40,23 @@ async function auth(b, key) {
   const makePw = async p => { const salt = crypto.randomBytes(16).toString('hex'); return { salt, hash: await hashOf(p, salt) }; };
   let u = Object.values(users).find(x => x.name.toLowerCase() === low);
   if (b.mode === 'sign') {
+    const email = String(b.email || '').trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return [400, 'Enter a valid email address'];
+    if (!mailer || codeSecret.length < 32) return [503, 'Email verification is not configured on the server'];
     if (u) return [409, 'That username is taken'];
+    if (Object.values(users).some(x => x.email && x.email.toLowerCase() === email)) return [409, 'That email is already registered'];
     const pass = await makePw(pw);
     if (Object.values(users).some(x => x.name.toLowerCase() === low)) return [409, 'That username is taken'];
     const id = Object.keys(users).length + 1;
     if (id > 5000) return [429, 'User limit reached'];
-    u = users[id] = { id, name, owner: sha(key), friends: [], incoming: [], face: 'default_smile', skin: 0xf5cd30, pw: pass };
+    u = users[id] = { id, name, email, verified: false, owner: sha(key), friends: [], incoming: [], face: 'default_smile', skin: 0xf5cd30, pw: pass };
+    const code = makeCode(); u.verifyHash = codeDigest(name, code).toString('hex'); u.verifyExpires = Date.now() + 10 * 60 * 1000; u.verifyAttempts = 0; u.verifySentAt = Date.now();
+    try { await sendVerification(u, code); } catch (e) { delete users[id]; console.error('Verification email failed:', e.message); return [503, 'Could not send verification email. Check Gmail settings and try again']; }
+    db.save('users', users); return [202, null, name, true];
   } else if (!u) {
     return [404, 'Wrong username or password'];
+  } else if (u.verified === false) {
+    return [403, 'Please verify your email before logging in'];
   } else if (!u.pw) {
     if (!has(u, sha(key))) return [403, 'Log in once on the browser where you made this account'];
     u.pw = await makePw(pw);
@@ -73,11 +98,41 @@ function userApi(req, res) {
     return send(200, q ? all.filter(u => String(u.id) === q || u.name.toLowerCase().includes(q)).slice(0, 20).map(card) : []);
   }
   if (req.method !== 'POST' || key.length < 16) return send(403, { error: 'Log in first' });
+  if (action === 'verify') {
+    let body = ''; req.on('data', c => { body += c; if (body.length > 1000) req.destroy(); });
+    req.on('end', async () => {
+      try {
+        const b = JSON.parse(body), code = String(b.code || '').trim();
+        const u = Object.values(users).find(x => x.verified === false && x.owner === sha(key));
+        if (!u) return send(404, { error: 'No pending account found' });
+        if (u.verifyExpires < Date.now()) return send(410, { error: 'Code expired. Request a new code.' });
+        if (u.verifyAttempts >= 5) return send(429, { error: 'Too many incorrect codes. Request a new code.' });
+        if (!/^\d{6}$/.test(code)) { u.verifyAttempts++; db.save('users', users); return send(400, { error: 'Enter the 6-digit code' }); }
+        const actual = codeDigest(u.name, code), expected = Buffer.from(u.verifyHash, 'hex');
+        if (actual.length !== expected.length || !crypto.timingSafeEqual(actual, expected)) { u.verifyAttempts++; db.save('users', users); return send(400, { error: 'Incorrect verification code' }); }
+        u.verified = true; delete u.verifyHash; delete u.verifyExpires; delete u.verifyAttempts; delete u.verifySentAt; db.save('users', users);
+        return send(200, { name: u.name, verified: true });
+      } catch (e) { return send(400, { error: 'Bad verification request' }); }
+    });
+    return;
+  }
+  if (action === 'resend') {
+    let body = ''; req.on('data', c => { body += c; if (body.length > 1000) req.destroy(); });
+    req.on('end', async () => {
+      const u = Object.values(users).find(x => x.verified === false && x.owner === sha(key));
+      if (!u) return send(404, { error: 'No pending account found' });
+      if (Date.now() - (u.verifySentAt || 0) < 60000) return send(429, { error: 'Please wait 60 seconds before requesting another code' });
+      const code = makeCode(); u.verifyHash = codeDigest(u.name, code).toString('hex'); u.verifyExpires = Date.now() + 10 * 60 * 1000; u.verifyAttempts = 0; u.verifySentAt = Date.now();
+      try { await sendVerification(u, code); db.save('users', users); return send(200, { sent: true }); }
+      catch (e) { console.error('Resend email failed:', e.message); return send(503, { error: 'Could not send email. Try again later.' }); }
+    });
+    return;
+  }
   if (action === 'auth') {
     let body = '';
     req.on('data', c => { body += c; if (body.length > 1000) req.destroy(); });
     req.on('end', async () => {
-      try { const [code, error, name] = await auth(JSON.parse(body), key); send(code, { error, name }); }
+      try { const [code, error, name, verifyRequired] = await auth(JSON.parse(body), key); send(code, { error, name, verifyRequired }); }
       catch (e) { send(400, { error: 'Bad request' }); }
     });
     return;
