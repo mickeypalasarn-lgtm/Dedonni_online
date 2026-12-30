@@ -1794,7 +1794,7 @@ const $=(s)=>document.querySelector(s);
 const E=(t,c,h)=>{const e=document.createElement(t);if(c)e.className=c;if(h!=null)e.innerHTML=h;return e};
 const V=(x,y,z)=>new THREE.Vector3(x,y,z);const toolSnap=new Map();
 const SV=[['Workspace','Workspace'],['SoundService','Sound service'],['ServerScripts','Server scripts'],['PlayerScripts','Player script'],['ReplicatedStorage','Replicated storage'],['ServerScriptService','Serverscriptservice'],['ServerStorage','Server storage'],['GUI','GUI']];
-const ALLOW={Workspace:['Folder','Part','Ball','Cylinder','Capsule','Truss','Spawn','Weapon','NPC'],SoundService:['Sound'],ServerScripts:['Script','CollisionScript','Behavior'],PlayerScripts:['Script','CollisionScript','Behavior'],ServerScriptService:['Script','CollisionScript','Behavior'],ReplicatedStorage:['Folder','Part','Weapon','Script','Sound','Accessory','Image'],ServerStorage:['Folder','Part','Weapon','Script','Sound','Accessory','Image'],GUI:['Frame','TextLabel','TextButton']};
+const ALLOW={Workspace:['Folder','Part','Ball','Cylinder','Capsule','Truss','Spawn','Weapon','NPC','Script','CollisionScript'],SoundService:['Sound'],ServerScripts:['Script','CollisionScript','Behavior'],PlayerScripts:['Script','CollisionScript','Behavior'],ServerScriptService:['Script','CollisionScript','Behavior'],ReplicatedStorage:['Folder','Part','Weapon','Script','Sound','Accessory','Image'],ServerStorage:['Folder','Part','Weapon','Script','Sound','Accessory','Image'],GUI:['Frame','TextLabel','TextButton']};
 const ICON={NPC:'🧍',Behavior:'🧩',Folder:'📁',Part:'🧱',SpawnLocation:'🏁',Tool:'🗡️',Script:'📜',Sound:'🎵',Accessory:'🎩',Image:'🖼️',Frame:'▭',TextLabel:'🅣',TextButton:'🔘'};
 const MATS=['Plastic','Wood','Metal','Neon','Glass','Concrete'],RGH={Plastic:.6,Wood:.9,Metal:.3,Neon:.5,Glass:.1,Concrete:1};
 const EASE=['Linear','EaseIn','EaseOut','EaseInOut','Constant','Bounce'];
@@ -1839,7 +1839,7 @@ function add(svc,c,par){
   else if(c==='Image')it=mk('Image',svc,0,'MyImage',{src:''});
   else if(c==='Sound')it=mk('Sound',svc,0,'Sound',{id:'',vol:.5,loop:false});
   else it=mk(c,svc,0,c,{text:c==='Frame'?'':c,bg:c==='TextButton'?'#3fa34d':'#ffffff',tc:'#000000',pos:[35,40],size:[30,12]});
-  if(par){it.parent=par;xcol.delete(par)}out('Added '+c+' to '+(par?item(par).name:svc));full(it.id);commit();
+  if(par){it.parent=par;xcol.delete(par);const o=item(par);if(c==='Script'&&isP(o))it.p.src='local part = script.Parent\npart.Touched:Connect(function(plr)\n  print("Touched", part.Name)\nend)'}out('Added '+c+' to '+(par?item(par).name:svc));full(it.id);commit();
 }
 function del(it){const ids=new Set([it.id]);S.items.forEach(i=>{if(ids.has(i.parent))ids.add(i.id)});S.items=S.items.filter(i=>!ids.has(i.id));full();commit();out('Removed '+it.name)}
 function dup(it){let top;const cp=(s,par)=>{const c=JSON.parse(JSON.stringify(s));c.id=S.n++;c.parent=par;S.items.push(c);if(c.p.rot&&c.svc==='Workspace')c.p.pos[0]+=2;S.items.filter(k=>k.parent===s.id).forEach(k=>cp(k,c.id));return c};top=cp(it,it.parent);full(top.id);commit();out('Copied '+it.name)}
@@ -2770,7 +2770,7 @@ function deathStart(){
     const c=m.getWorldPosition(V()),q=j.getWorldQuaternion(new THREE.Quaternion()),out_=c.clone().sub(mid);
     return{n,c,q,off:m.position.clone(),half:m.geometry.boundingBox.getSize(V()).multiplyScalar(.5),
       v:V(out_.x*4+rnd(8)+(pl.vel.x||0)*.5,10+rnd(8)+out_.y*3,out_.z*4+rnd(8)+(pl.vel.z||0)*.5),w:V(rnd(9),rnd(9),rnd(9))}});
-  pl.rag={bits,floors,studs:addStuds(d,PS)};
+  pl.rag={bits,floors,studs:null};
 }
 const ragRay=new THREE.Raycaster();
 function ragStep(dt){
@@ -2795,7 +2795,7 @@ function ragStep(dt){
 }
 function deathEnd(){const r=pl.rag;if(!r)return;pl.rag=null;pl.g.visible=true;pl.g.rotation.x=0;
   if(r.studs)delStuds(r.studs);JOINTS.forEach(n=>{pl.d[n].position.copy(pl.base[n]);pl.d[n].rotation.set(0,0,0)})}
-function setHp(v){if(!pl||pl.dead>0)return;v=Math.max(0,Math.min(PS.max,+v||0));if(v<PS.hp)pl.flash=.25;PS.hp=v;if(v<=0){pl.dead=DEATH_TIME;deathStart();if(isSw()){pl.sp=swSpawn();window.__lbAdd('Deaths',1)}out('You died!');fire('Died')}}
+function setHp(v){if(!pl||pl.dead>0)return;v=Math.max(0,Math.min(PS.max,+v||0));if(v<PS.hp)pl.flash=.25;PS.hp=v;if(v<=0){pl.dead=DEATH_TIME;deathStart();if(isSw()){pl.sp=swSpawn();window.__lbAdd('Deaths',1)}fire('Died')}}
 const call=(f,...a)=>Promise.resolve().then(()=>run&&run.alive&&f(...a)).catch(e=>out('Script error: '+e.message));
 /* Tool property "UseAnimation": Auto = Use (melee swing) / Shoot (ranged); or any custom clip made in the Animate tab; or None */
 /* weapon sounds: pick any Sound from SoundService (imported mp3/wav/etc). nd = NPC holding it (quieter + skipped when far away) */
@@ -2912,14 +2912,18 @@ async function execB(b,env,me){
 }
 function startScripts(){
   const env=makeApi(),me=run;me.env=env;
-  S.items.filter(i=>i.cls==='Script'&&['ServerScripts','PlayerScripts','ServerScriptService'].includes(i.svc)).forEach(it=>{
+  S.items.filter(i=>i.cls==='Script'&&['ServerScripts','PlayerScripts','ServerScriptService','Workspace'].includes(i.svc)).forEach(it=>{
     if(it.p.lang==='blocks'){
       const bl=it.p.blocks||[],h=bl[0];if(!h)return;const body=bl.slice(1),go=()=>runB(body,env,me).catch(e=>out('Script error ['+it.name+']: '+e.message));
       const reg=(m,k)=>(m[k]=m[k]||[]).push(go);if(h.op==='start')go();else if(h.op==='touch')reg(me.touchH,h.a[0]);else if(h.op==='touchbegin')reg(me.beginH,h.a[0]);else if(h.op==='touchend')reg(me.endH,h.a[0]);else if(h.op==='key')reg(me.keyH,String(h.a[0]).toUpperCase());else if(h.op==='jumped')reg(me.evH,'Jumped');else if(h.op==='died')reg(me.evH,'Died');else if(h.op==='equip')reg(me.equipH,h.a[0]||'');else if(h.op==='unequip')reg(me.unequipH,h.a[0]||'');else reg(me.toolH,h.a[0]||'');
-    }else runLuau(it,env);
+    }else{const o=it.parent&&item(it.parent);runLuau(it,Object.assign({},env,{script:{Name:it.name,Parent:o?(isP(o)?env.Part(o.name):{Name:o.name}):env.workspace}}))}
   });
 }
-function hitBox(o,x,y,z,hx,h){const p=o.p;return Math.abs(p.pos[0]-x)<p.size[0]/2+hx&&Math.abs(p.pos[2]-z)<p.size[2]/2+hx&&y<p.pos[1]+p.size[1]/2&&y+h>p.pos[1]-p.size[1]/2}
+function hitBox(o,x,y,z,hx,h){const p=o.p,s=p.size,q=meshes[o.id]?meshes[o.id].quaternion:new THREE.Quaternion(),inv=q.clone().invert();
+  /* touch from any side: find the nearest point of the (rotated) part to points up the player's body */
+  for(let t=0;;t=Math.min(h,t+.5)){const v=V(x-p.pos[0],y+t-p.pos[1],z-p.pos[2]),l=v.clone().applyQuaternion(inv);
+    l.set(Math.max(-s[0]/2,Math.min(s[0]/2,l.x)),Math.max(-s[1]/2,Math.min(s[1]/2,l.y)),Math.max(-s[2]/2,Math.min(s[2]/2,l.z))).applyQuaternion(q).sub(v);
+    if(Math.hypot(l.x,l.z)<=hx+.2&&Math.abs(l.y)<=.3)return true;if(t>=h)return false}}
 function updPlayer(dt,sy,cy){updDis(dt);updNpcs(dt);updFx(dt);hotbar();
   const P=pl,pts=S.items.filter(isP),d=P.d;useCD=Math.max(0,useCD-dt);P.flash=Math.max(0,P.flash-dt);
   if(PS.rainbow){const h=(performance.now()*.0002)%1,sc_=(n,x)=>d[n].userData.m.material.color.setHSL((h+x)%1,.85,.55);sc_('Head',0);sc_('Torso',.15);sc_('Right Arm',.3);sc_('Left Arm',.3);sc_('Right Leg',.45);sc_('Left Leg',.45)}
@@ -3697,7 +3701,7 @@ window.__ddNet={
   const me=pl,ps=PS;pl={g,d,acc:[],faceMesh:f,hatO:null,hatCfg:L.hat,shape:'default',shirt:L.shirt,pants:L.pants};PS=L.col;
   try{setHeadShape(L.shape||'default');setBodyType(L.body);(L.acc||[]).forEach(a=>{const o=A.acc(a.kind,a.color,L.shape);if(a.body)d.Torso.add(o);else{A.fit(o,L.shape,1);hm.add(o)}})}catch(e){console.warn(e)}finally{pl=me;PS=ps}
   return{g,d,col:L.col,x:undefined}},
- apply:(o,m)=>{const x=m.x?1:0;if(x!==o.x){if(x&&o.x===0)deathNear(m.g[0],m.g[1],m.g[2]);if(o.studs){delStuds(o.studs);o.studs=null}if(x&&!m.vd&&o.col)o.studs=addStuds(o.d,o.col)}o.x=x;o.g.visible=!m.vd;
+ apply:(o,m)=>{const x=m.x?1:0;if(x!==o.x){if(x&&o.x===0)deathNear(m.g[0],m.g[1],m.g[2]);if(o.studs){delStuds(o.studs);o.studs=null}}o.x=x;o.g.visible=!m.vd;
   if((m.w||'')!==(o.w||'')){o.w=m.w;if(o.tool){o.tool.parent.remove(o.tool);o.tool=null}
    const t=m.w&&S.items.find(i=>i.cls==='Tool'&&i.name===m.w),mm=t&&toolModel(t);if(mm){attachToHand(mm,m.w,t.p.grip,holdFor(m.w));o.d['Right Arm'].add(mm);o.tool=mm}}
   o.g.position.fromArray(m.g);o.g.rotation.set(m.g[3],m.g[4],m.g[5]);Object.values(o.d).forEach((q,i)=>{const v=m.p[i];if(v){q.position.fromArray(v);q.rotation.set(v[3],v[4],v[5])}})},
