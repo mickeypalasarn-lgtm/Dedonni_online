@@ -3622,13 +3622,15 @@ $('#stuHomeBtn').onclick=open;
 <div id="acctModal"><div class="box bevel">
  <div class="row"><button id="acLoginTab" class="bevel on">Log in</button><button id="acSignTab" class="bevel">Sign up</button></div>
  <input id="acUser" placeholder="Username (3-16: letters, numbers, _)" maxlength="16" autocomplete="username" autocapitalize="off">
- <input id="acEmail" type="email" placeholder="Email address (Gmail, Outlook, etc.)" autocomplete="email" style="display:none">
+ <input id="acEmail" type="email" placeholder="Recovery email (optional; add later in Account settings)" autocomplete="email" style="display:none">
  <input id="acPass" type="password" placeholder="Password (min 6)" autocomplete="current-password">
  <input id="acPass2" type="password" placeholder="Confirm password" autocomplete="new-password" style="display:none">
  <div id="acVerifyPanel" style="display:none"><strong>Verify your email</strong><div style="font-size:12px">We sent a 6-digit code to <span id="acVerifyEmail"></span>.</div><input id="acCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code"><div class="row"><button id="acVerifyBtn" class="bevel">Verify email</button><button id="acResend" class="bevel">Resend code</button></div></div>
  <div id="acctErr"></div>
  <div id="acFormPanel">
  <div class="row"><button id="acOk" class="bevel">Log in</button><button id="acCancel" class="bevel">Cancel</button></div>
+ <button id="acForgot" class="bevel">Forgot password?</button>
+ <div id="acResetPanel" style="display:none"><input id="acRCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code"><input id="acRPass" type="password" autocomplete="new-password" placeholder="New password (min 6)"><button id="acReset" class="bevel">Set new password</button></div>
  </div>
  <div style="font-size:10px;color:#444">Your account works on any browser. Avatar and Studio saves stay on this device.</div>
 </div></div>

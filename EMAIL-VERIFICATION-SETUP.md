@@ -26,3 +26,8 @@ Run `npm install` in the project directory. This installs Nodemailer.
 - Set `EMAIL_CODE_SECRET` to a long random secret and keep it stable; changing it invalidates outstanding codes.
 - This implementation uses the existing custom account system and does not migrate accounts to Supabase Auth.
 - Do not share your Gmail App Password or Supabase server key.
+
+## HTTPS relay (Render free blocks SMTP)
+1. Sign in as the sender Gmail, open script.google.com, create a project, paste `mail-relay.gs`, set SECRET.
+2. Deploy > New deployment > Web app. Execute as: Me. Who has access: Anyone. Authorize, then copy the /exec URL.
+3. On Render set MAIL_SCRIPT_URL, MAIL_SCRIPT_SECRET and EMAIL_CODE_SECRET (32+ characters), then redeploy.
