@@ -35,8 +35,8 @@
 #stuMb.ins button:not(.cx){min-height:76px;font-size:12px;overflow-wrap:anywhere}
 #stuMb.ins button:not(.cx)::before{content:attr(data-g);display:block;font-size:28px;margin-bottom:4px}
 #stuMb.ins .cx{grid-column:1/-1}
-#studio.wide>#stuMid>#stuProps{display:block!important;width:270px;flex:none;border-left:1px solid var(--ln);overflow:auto}
+#studio.wide:not(.gm)>#stuMid>#stuProps{display:block!important;width:270px;flex:none;border-left:1px solid var(--ln);overflow:auto}
 #studio.wide #stuTabs [data-p=props],#studio.wide #anDock{display:none}
 #studio.wide #stuBot{height:30vh}
 #studio.wide.sd #stuMid{margin-right:0}#studio.wide.sd #stuBot{position:static;width:auto;border:0}
-#studio.wide.gm #stuProps{display:none!important}
+#studio.gm #stuMid>#stuProps{display:none!important}
