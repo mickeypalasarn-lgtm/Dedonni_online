@@ -2,7 +2,7 @@ const http = require('http'), fs = require('fs'), path = require('path');
 const { WebSocketServer } = require('ws');
 const PUB = path.join(__dirname, 'public');
 const ROOT = fs.existsSync(PUB) ? PUB : __dirname;
-const FILES = { '/': ['index.html', 'text/html'], '/index.html': ['index.html', 'text/html'], '/net.js': ['net.js', 'text/javascript'], '/games.js': ['games.js', 'text/javascript'], '/friends.js': ['friends.js', 'text/javascript'], '/home.js': ['home.js', 'text/javascript'], '/account.js': ['account.js', 'text/javascript'] };
+const FILES = { '/': ['index.html', 'text/html'], '/index.html': ['index.html', 'text/html'], '/net.js': ['net.js', 'text/javascript'], '/games.js': ['games.js', 'text/javascript'], '/friends.js': ['friends.js', 'text/javascript'], '/home.js': ['home.js', 'text/javascript'], '/account.js': ['account.js', 'text/javascript'], '/social.js': ['social.js', 'text/javascript'] };
 const crypto = require('crypto');
 const db = require('./db');
 const games = {}, users = {};
@@ -39,6 +39,8 @@ async function sendVerification(u, code) {
   });
 }
 
+const lastSeen = {}; // who is online, kept in memory only
+const WEEK = 7 * 86400000, REWARD = 10, RATE = 100;
 const fails = {}; // wrong password attempts per name, to slow down guessing
 async function auth(b, key) {
   const name = String(b.name), pw = String(b.password), low = name.toLowerCase();
@@ -133,6 +135,39 @@ function userApi(req, res) {
         u.owner = sha(key); u.keys = []; // signs out other browsers
         delete u.resetHash; delete u.resetExpires; delete u.resetAttempts; delete fails[low];
         save(); send(200, { name: u.name });
+      } catch (e) { send(400, { error: 'Bad request' }); }
+    });
+    return;
+  }
+  if (action === 'social') {
+    if (!me || !me.pw) return send(403, { error: 'Log in with an account first' }); // guests get nothing
+    let body = ''; req.on('data', c => { body += c; if (body.length > 2000) req.destroy(); });
+    req.on('end', () => {
+      try {
+        const b = JSON.parse(body), now = Date.now();
+        const isOn = id => now - (lastSeen[id] || 0) < 20000;
+        lastSeen[me.id] = now;
+        if (b.op === 'state') {
+          if (typeof b.nick === 'string' && b.nick.slice(0, 30) !== me.nick) { me.nick = b.nick.slice(0, 30); save(); }
+        } else if (b.op === 'claim') {
+          if (now - (me.claimedAt || 0) >= WEEK) { me.coins = (me.coins || 0) + REWARD; me.claimedAt = now; save(); }
+        } else if (b.op === 'convert') {
+          if ((me.coins || 0) < RATE) return send(400, { error: 'You need ' + RATE + ' Dedocoins' });
+          me.coins -= RATE; me.ingots = (me.ingots || 0) + 1; save();
+        } else {
+          const o = me.friends.includes(Number(b.id)) && users[Number(b.id)];
+          if (!o) return send(404, { error: 'You are not friends' });
+          if (b.op === 'profile') return send(200, { nick: o.nick || '', online: isOn(o.id) });
+          if (b.op === 'send') {
+            const text = String(b.text || '').trim().slice(0, 200);
+            if (!text || now - (me.lastDm || 0) < 700) return send(429, { error: 'Slow down' });
+            me.lastDm = now;
+            const add = (u, other) => { u.chats = u.chats || {}; u.chats[other] = (u.chats[other] || []).concat({ from: me.id, text }).slice(-50); };
+            add(me, o.id); add(o, me.id); save();
+          }
+          return send(200, { messages: (me.chats || {})[o.id] || [] });
+        }
+        send(200, { id: me.id, coins: me.coins || 0, ingots: me.ingots || 0, canClaim: now - (me.claimedAt || 0) >= WEEK, online: me.friends.filter(isOn) });
       } catch (e) { send(400, { error: 'Bad request' }); }
     });
     return;

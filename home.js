@@ -46,6 +46,6 @@
         b.onclick = () => { b.disabled = true; window.__ddFriends.answer(action, u.id).catch(e => { b.disabled = false; alert(e.message); }); };
       });
     });
-    friends.slice(0, 5).forEach(f => { const d = el('div', row); const c = el('div', d); c.className = 'circ'; face(c, f.face, f.skin, f); el('small', d, '', f.name); });
+    friends.slice(0, 5).forEach(f => { const d = el('div', row); const c = el('div', d); c.className = 'circ'; face(c, f.face, f.skin, f); el('small', d, '', f.name); d.dataset.id = f.id; d.onclick = () => window.__ddSocial.menu(d, f); });
   }, 500);
 })();
