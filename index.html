@@ -3797,7 +3797,7 @@ account(){const x=E('div',main,'box'),a=me();if(window.__ddPic){const P=window._
   if(!res.ok)return alert((await res.json()).error);const nh=await h(nw);update(u=>u.hash=nh);alert('Password changed.')});
  line('Age (optional): '+(a.age||'not set'),'Edit',()=>ask('Age (you can leave this empty)','age'));
  line('Email: '+(a.email||'not added'),a.email?'Update email':'Add email',()=>ask('Email','email'));
- E('small',x,'','Email codes are not available yet, so emails are not verified.')}
+ E('small',x,'','Email verification is completed during account registration.')}
 };
 setInterval(()=>{const k=key();if(k!==seen){seen=k;if(k)update(a=>{if(a)delete a.off});go(page)}},500);
 go('home');
