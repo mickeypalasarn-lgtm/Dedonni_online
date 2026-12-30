@@ -572,7 +572,7 @@
   </div>
 
   <div id="tabContent">
-    <div class="tabPane active" id="pane-play"><div id="gameGrid2"><div class="gCard" id="gcDisaster"><div class="gThumb"><span>🌋</span><span>🌪️</span><span>🌧️</span></div><div class="gName">Disaster Survivals</div></div><div class="gCard dim"><div class="gName">(Coming soon)</div></div><div class="gCard dim"><div class="gName">(Coming soon)</div></div></div>
+    <div class="tabPane active" id="pane-play"><div id="gameGrid2"><div class="gCard" id="gcDisaster"><div class="gThumb"><img src="/thumb-disaster.jpg" alt="Disaster Survival" style="width:100%;height:100%;object-fit:cover"></div><div class="gName">Disaster Survivals</div></div><div class="gCard dim"><div class="gName">(Coming soon)</div></div><div class="gCard dim"><div class="gName">(Coming soon)</div></div></div>
     </div>
 
     <div class="tabPane" id="pane-avatar">
@@ -1804,6 +1804,13 @@ let S,hist=[],hp=-1,sel=null,tool='select',slot=1,testing=false,snap0=null,tab='
 let R,sc,cam3,cv,vp,meshes={},gz,gripM=null,boxH=null,rig,parts={},ready=false,raf=0,last=0,lw=0,lh=0;
 const cam={t:V(0,3,0),yaw:.6,pitch:.5,d:24},jm={x:0,y:0},jc={x:0,y:0};let vy=0;
 const AX=[V(1,0,0),V(0,1,0),V(0,0,1)],AC=[0xff3333,0x33cc33,0x3366ff];
+/* camera settings - local to this device, never sent to other players */
+const CAMERA={maxDistance:60,   /* furthest third-person zoom while playing */
+  minThird:3,fpEntry:2.8,       /* below minThird = first person */
+  fadeEnd:1,                    /* head/torso are fully hidden at this distance */
+  smooth:12,                    /* zoom speed: higher = faster */
+  hideWholeBody:false};         /* true = also hide your own arms and legs in first person */
+function zoomCam(f){cam.d=Math.max(pl?CAMERA.fpEntry:3,Math.min(pl?CAMERA.maxDistance:200,cam.d*f))}
 const rc=new THREE.Raycaster(),mv2=new THREE.Vector2();
 
 /* ---------- data ---------- */
@@ -1916,7 +1923,7 @@ function bindViewport(){
     const s=Object.values(taps)[0];
     if(s&&dr.mode==='orbit'){const dist=Math.hypot(dr.cx-s.cx,dr.cy-s.cy);
       if(!s.pinch&&Math.hypot(s.cx-s.x,s.cy-s.y)>16){s.pinch=true;s.dist=dist}
-      if(s.pinch){if(dist>20&&s.dist>20)cam.d=Math.max(3,Math.min(pl?60:200,cam.d*s.dist/dist));s.dist=dist;dr.lx=dr.cx;dr.ly=dr.cy;dr.moved=99;return}}
+      if(s.pinch){if(dist>20&&s.dist>20)zoomCam(s.dist/dist);s.dist=dist;dr.lx=dr.cx;dr.ly=dr.cy;dr.moved=99;return}}
     if(t)return;dr.moved=Math.max(dr.moved,Math.abs(e.clientX-dr.x)+Math.abs(e.clientY-dr.y));
     if(dr.mode==='orbit'){cam.yaw-=(e.clientX-dr.lx)*.008;cam.pitch=Math.max(-1.45,Math.min(1.45,cam.pitch+(e.clientY-dr.ly)*.008));dr.lx=e.clientX;dr.ly=e.clientY}
     else if(dr.mode==='aaxis'){const i=dr.ax,c=curKey(),ez=c?c.e:null;
@@ -1943,7 +1950,7 @@ function bindViewport(){
     if(d.mode!=='orbit'){if(d.moved>2){commit();out('Updated '+target(item(sel)).name)}return}
     if(d.moved<8&&!testing){ray(e);const h=rc.intersectObjects(Object.values(meshes).filter(m=>!item(m.userData.id).p.lock))[0],hn=rc.intersectObjects(Object.values(npcViz).map(v=>v.g),true)[0];select(hn&&(!h||hn.distance<h.distance)?hn.object.userData.npc:h?h.object.userData.id:null)}};
   cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',e=>{delete taps[e.pointerId];if(dr&&e.pointerId===dr.id)dr=null});
-  cv.addEventListener('wheel',e=>{e.preventDefault();cam.d=Math.max(3,Math.min(200,cam.d*(1+e.deltaY*.001)))},{passive:false});
+  cv.addEventListener('wheel',e=>{e.preventDefault();zoomCam(1+e.deltaY*.001)},{passive:false});
 }
 function joy(el,cb){
   const nub=el.firstChild;let id=null;
@@ -2592,7 +2599,7 @@ function loop(t){
   const sy=Math.sin(cam.yaw),cy=Math.cos(cam.yaw),sp=cam.d*.9*dt;
   if(!pl){cam.t.x+=(-sy*-jm.y+cy*jm.x)*sp;cam.t.z+=(-cy*-jm.y-sy*jm.x)*sp;cam.t.y=Math.max(-5,cam.t.y+vy*sp)}else updPlayer(dt,sy,cy);
   cam.yaw-=jc.x*2*dt;cam.pitch=Math.max(-1.45,Math.min(1.45,cam.pitch+jc.y*1.5*dt));
-  cam3.position.set(cam.t.x+sy*Math.cos(cam.pitch)*cam.d,cam.t.y+Math.sin(cam.pitch)*cam.d,cam.t.z+cy*Math.cos(cam.pitch)*cam.d);if(shk>0){cam3.position.x+=(Math.random()-.5)*shk;cam3.position.y+=(Math.random()-.5)*shk}cam3.lookAt(cam.t);if(window.__lock&&gm&&pl){cam3.position.x+=cy*2;cam3.position.z-=sy*2}
+  updCamera(dt,sy,cy);
   if(testing)stepTest(dt);
   if(playing){cur+=dt*FPS;if(cur>CL().len)cur=0;updAnimLite()}
   const it=target(item(sel)),m=selObj(it);
@@ -2875,7 +2882,7 @@ function updPlayer(dt,sy,cy){updDis(dt);updNpcs(dt);updFx(dt);hotbar();
   const kx=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0),kz=(keys.KeyS||keys.ArrowDown?1:0)-(keys.KeyW||keys.ArrowUp?1:0);
   const wk=keys.ShiftLeft||keys.ShiftRight?.5:1;let ix=jm.x+kx*wk,iz=jm.y+kz*wk;const l=Math.hypot(ix,iz);if(l>1){ix/=l;iz/=l}
   const dx=sy*iz+cy*ix,dz=cy*iz-sy*ix,sp=(PS.speed||16)*dt;
-  if(window.__lock&&gm)P.g.rotation.y=cam.yaw+Math.PI;else if(l>.1)turnCharacter(P.g,Math.atan2(dx,dz),dt);
+  if((window.__lock&&gm)||fpOn)P.g.rotation.y=cam.yaw+Math.PI;else if(l>.1)turnCharacter(P.g,Math.atan2(dx,dz),dt);
   if((keys.Space||P.jump)&&P.grounded){P.vel.y=PS.jump||50;P.grounded=false;fire('Jumped');sfxPlay('jump',.8)}
   else if((keys.Space||P.jump)&&P.cl){leaveClimb(P,PS.jump||50);fire('Jumped');sfxPlay('jump',.8)}
   const g0=P.grounded;P.fall=g0?0:Math.max(P.fall||0,-P.vel.y);
@@ -2930,7 +2937,7 @@ function init(){
   const hold=(id,v)=>{const b=$(id);b.onpointerdown=()=>vy=v;b.onpointerup=b.onpointerleave=b.onpointercancel=()=>vy=0};hold('#sUp',1);hold('#sDn',-1);
   document.querySelectorAll('#stuTools [data-t]').forEach(b=>b.onclick=()=>{setTool(b.dataset.t);updAnim()});
   $('#sExp').onclick=()=>{const e=$('#stuExp');e.style.display=e.style.display==='none'?'block':'none'};
-  $('#sZi').onclick=()=>cam.d=Math.max(3,cam.d*.8);$('#sZo').onclick=()=>cam.d=Math.min(200,cam.d*1.25);
+  $('#sZi').onclick=()=>zoomCam(.8);$('#sZo').onclick=()=>zoomCam(1.25);
   $('#sUndo').onclick=undo;$('#sRedo').onclick=redo;$('#sSave').onclick=save;$('#sLoad').onclick=loadSlot;$('#sPub').onclick=publish;$('#sTest').onclick=toggleTest;$('#sPlayer').onclick=togglePlayer;$('#sUse').onpointerdown=e=>{e.preventDefault();useTool()};$('#sEq').onpointerdown=e=>{e.preventDefault();toggleEquip()};
   const jb=$('#sJump');jb.onpointerdown=()=>{if(pl)pl.jump=true};jb.onpointerup=jb.onpointerleave=jb.onpointercancel=()=>{if(pl)pl.jump=false};
   addEventListener('keydown',e=>{if(!pl||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;keys[e.code]=true;if(e.code==='Space')e.preventDefault();if(run&&!e.repeat){const K=(e.key||'').toUpperCase();(run.keyH[K]||[]).forEach(f=>call(f));fire('KeyPressed',K)}if(e.code==='KeyE'||e.code==='KeyF')useTool();if(e.code==='KeyQ')toggleEquip()});addEventListener('keyup',e=>{keys[e.code]=false});
@@ -2942,8 +2949,8 @@ function open(){$('#studio').style.display='flex';if(!ready)init();lw=0;last=per
 function close(){if(testing)stopAll();$('#studio').style.display='none';cancelAnimationFrame(raf)}
 
 let backup=null;
-window.__ddStudio={play(d){open();if(testing)stopAll();backup=JSON.stringify(S);restore(d);$('#studio').classList.add('gm');startPlayer()},
-  leave(){close();$('#studio').classList.remove('gm');if(backup){restore(backup);backup=null}}};
+window.__ddStudio={play(d){open();if(testing)stopAll();backup=JSON.stringify(S);window.__lbReset();restore(d);gm=true;gBak=backup;mkGameMenu();applyGfx();$('#studio').classList.add('gm');startPlayer()},
+  leave(){gameStop()}};
 setInterval(()=>{if(ready&&!testing&&!backup&&$('#studio').style.display==='flex')try{localStorage.setItem(skey('auto'),JSON.stringify(S))}catch(e){}},20000);
 /* ===== R6 NPCs + visual Behavior editor + hotbar (additions; reuse r6(), mixer, hitBox, clips) ===== */
 const npcViz={};let npcs=[],bi=null,bhRun=null,bwire=null,hbSig='',invOpen=false;
@@ -3434,6 +3441,40 @@ function disTick(dt){const k=D.kind,P=pl;D.hc-=dt;
     S.items.forEach(i=>{if(!isP(i)||!i.p.det)return;const ex=g.position.x-i.p.pos[0],ez=g.position.z-i.p.pos[2],e=Math.hypot(ex,ez)||1;
       if(i.p.anch){if(e<42&&Math.random()<dt*.9)detach(i,ex/e*8,16,ez/e*8)}else if(e<60){i.p.vel[0]+=(ex*1.2-ez*2.2)*dt;i.p.vel[2]+=(ez*1.2+ex*2.2)*dt;if(e<45)i.p.vel[1]=Math.min(30,i.p.vel[1]+(110+GRAV-40)*dt)}});
     if(d<45){P.pos.x-=dx/d*12*dt;P.pos.z-=dz/d*12*dt;if(d<14)P.vel.y=Math.min(40,P.vel.y+330*dt)}if(d<8)hurt(30*dt)}}
+/* first / third person. Only changes what THIS player sees: other players are separate
+   objects that are never touched, and nothing here is part of the multiplayer messages. */
+let fpOn=false,fpLock=false,camDist=null;
+function setLock(v){window.__lock=v;['#lockBtn','#lockDot'].forEach(s=>{const e=$(s);if(e)e.classList.toggle('on',v)})}
+function fadeMat(m,a){const u=m.userData;if(a>=1&&!u.solid)return;if(!u.solid)u.solid=[m.transparent,m.opacity];
+  m.transparent=a<1||u.solid[0];m.opacity=u.solid[1]*a}
+/* head, face, hats, torso and own name/chat sprites fade then hide; arms, legs and held tool stay */
+function selfView(dist){
+  const a=Math.max(0,Math.min(1,(dist-CAMERA.fadeEnd)/(CAMERA.minThird-CAMERA.fadeEnd)));
+  const limbs=CAMERA.hideWholeBody?[]:['Right Arm','Left Arm','Right Leg','Left Leg'].map(n=>pl.d[n]);
+  const tool=pl.tool&&pl.tool.m;
+  const walk=(o,keep)=>{keep=keep||o===tool||limbs.includes(o);
+    o.layers.set(!keep&&a<=0?1:0);   /* the camera only draws layer 0 */
+    if(o.isMesh)[].concat(o.material).forEach(m=>fadeMat(m,keep?1:a));
+    o.children.forEach(c=>walk(c,keep))};
+  walk(pl.g,false)}
+function updCamera(dt,sy,cy){
+  const fp=!!pl&&cam.d<CAMERA.minThird;
+  if(fp!==fpOn){fpOn=fp;if(fp){fpLock=!!window.__lock;setLock(true)}else setLock(fpLock)}
+  if(fp&&!window.__lock)setLock(true);
+  const goal=fp?0:cam.d;
+  if(!pl)camDist=null;
+  else if(camDist===null)camDist=goal;
+  else{camDist+=(goal-camDist)*(1-Math.exp(-CAMERA.smooth*dt));if(Math.abs(goal-camDist)<.01)camDist=goal}
+  const d=pl?camDist:cam.d;
+  /* pivot slides from the usual third-person point to the head over the last few studs */
+  const k=pl?Math.min(1,d/CAMERA.minThird):1,e=k*k*(3-2*k);
+  const t=pl?V(pl.pos.x,pl.pos.y+4.5,pl.pos.z).lerp(cam.t,e):cam.t;
+  const dir=V(sy*Math.cos(cam.pitch),Math.sin(cam.pitch),cy*Math.cos(cam.pitch));
+  cam3.position.copy(t).addScaledVector(dir,d);
+  if(shk>0){cam3.position.x+=(Math.random()-.5)*shk*e;cam3.position.y+=(Math.random()-.5)*shk*e}
+  cam3.lookAt(t.clone().addScaledVector(dir,Math.min(0,d-1)));
+  if(pl&&gm&&(fp?fpLock:window.__lock)){cam3.position.x+=cy*2*e;cam3.position.z-=sy*2*e}   /* shift-lock shoulder view */
+  if(pl)selfView(d)}
 function updDis(dt){if(!D||!pl)return;const P=pl;D.t+=dt;
   if(D.phase==='lobby'){disHud('Get ready… teleport in '+Math.ceil(D.cd-D.t));if(D.t>=D.cd){const g=D.gp?D.gp.p:{pos:[0,6,40],size:[2,1,2]};P.pos.set(g.pos[0],g.pos[1]+g.size[1]/2+.2,g.pos[2]);P.vel.set(0,0,0);D.phase='prep';D.t=0;disHud('');disBegin();disWarn(D.kind)}return}
   if(D.phase==='prep'){if(D.rain&&D.rain.visible)animRain(dt);if(D.vg)animVolc(dt);disPrep(dt);if(P.pos.y<3)setHp(0);if(P.dead>0)return endRound(false,'You died to the '+D.kind+'…');
@@ -3448,7 +3489,7 @@ function gameStart(){if(gm)return;gm=true;window.__lbReset();open();{const ok=ne
   gBak=JSON.stringify(S);const s=$('#studio');s.classList.add('gm');
   mkGameMenu();applyGfx();
   if(window.__mode==='sword')return swStart();if(!S.items.some(i=>i.p.map))loadMap();S.items=S.items.filter(i=>i.name!=='Baseplate');sync();startRound()}
-function gameStop(){if(!gm)return;gm=false;gmClose();stopAll();if(gBak){S=JSON.parse(gBak);fixAnim();sk=null}$('#studio').classList.remove('gm');close();full()}
+function gameStop(){if(!gm)return;gm=false;gmClose();stopAll();if(gBak){S=JSON.parse(gBak);fixAnim();sk=null}$('#studio').classList.remove('gm');close();full();if(window.__net&&window.__net.stop)window.__net.stop()}
 
 /* ===== in-game menu (top-left icon): Leave game / Reset character / graphics quality / volume ===== */
 let MV=1;const AUDS=[];
@@ -3635,12 +3676,12 @@ $('#stuHomeBtn').onclick=open;
  <div style="font-size:10px;color:#444">Your account works on any browser. Avatar and Studio saves stay on this device.</div>
 </div></div>
 <script src="/account.js"></script>
-<div id="gameDetail"><button id="gdBack">◀</button><div id="gdPanel"><div id="gdLeft"><div id="gdImg"><span>🌋</span><span>🌪️</span><span>🌧️</span></div><div id="gdDesc">SURVIVE THE DISASTER OR YOU WILL DIED</div></div><div id="gdRight"><h2>Disaster survivals</h2><button class="gdBtn" id="gdSolo" style="background:#00ff00">Play solo</button><button class="gdBtn" id="gdMulti" style="background:#00aaff">Multiplayer (beta)</button><div id="gdMsg"></div></div></div></div>
+<div id="gameDetail"><button id="gdBack">◀</button><div id="gdPanel"><div id="gdLeft"><div id="gdImg"><img src="/thumb-disaster.jpg" alt="Disaster Survival" style="width:100%;height:100%;object-fit:cover"></div><div id="gdDesc">SURVIVE THE DISASTER OR YOU WILL DIED</div></div><div id="gdRight"><h2>Disaster survivals</h2><button class="gdBtn" id="gdSolo" style="background:#00ff00">Play solo</button><button class="gdBtn" id="gdMulti" style="background:#00aaff">Multiplayer (beta)</button><div id="gdMsg"></div></div></div></div>
 <script>
 (function(){const $=s=>document.querySelector(s);
 $('#gcDisaster').onclick=()=>{window.__mode='';$('#gameDetail').style.display='block';$('#gdMsg').textContent=''};
 $('#gdBack').onclick=()=>{$('#gameDetail').style.display='none'};
-$('#gdSolo').onclick=()=>window.__ddGame.start();
+$('#gdSolo').onclick=()=>window.__ddLoad(window.__mode==='sword'?'Sword Fight':'Disaster Survival','DEDONNI CO.',()=>window.__ddGame.start());
 $('#gdMulti').onclick=()=>{$('#gdMsg').textContent='Multiplayer needs an online server, which Dedonni does not have yet. Use Play solo for now.'};
 })();
 </script>
@@ -3749,12 +3790,13 @@ home(){
  const hi=row(main);hi.id='nuHi';E('div',hi,'circ');E('h2',hi,'','Hello! '+(a?a.nick||a.name:guest));
  const fh=row(main);E('span',fh,'','Friends (0)').style.marginRight='auto';B(fh,'See more>',()=>alert('Friends are coming soon.'),'x');
  const fr=E('div',main,'friends');for(let i=0;i<5;i++){const f=E('div',fr);E('div',f,'circ');E('small',f,'','Coming soon')}
- E('h3',main,'','Games');const g=E('div',main,'grid'),c=E('div',g),th=E('div',c,'','🌋 🌪️ 🌧️');
- th.style.cssText='background:#c0c0c0;border:3px solid #000;aspect-ratio:3/2;display:flex;align-items:center;justify-content:center;font-size:30px';
+ E('h3',main,'','Games');const g=E('div',main,'grid'),c=E('div',g),th=E('div',c,'','');
+ th.style.cssText='background:#c0c0c0 url(/thumb-disaster.jpg) center/cover;border:3px solid #000;aspect-ratio:3/2;display:flex;align-items:center;justify-content:center;font-size:30px';
  const r=E('div',c,'bar');E('span',r,'','Disaster Survivals');
  B(r,'Play solo',()=>{window.__mode='';q('#gdSolo').click()}).style.background='#ffa800';B(r,'▶',()=>{window.__mode='';q('#gdMulti').click()}).style.background='#66ff00';B(r,'⋮',()=>q('#gcDisaster').click())
- const c2=E('div',g),t2=E('div',c2,'','⚔️');t2.style.cssText=th.style.cssText;const r2=E('div',c2,'bar');E('span',r2,'','Sword Fight');
- [['Play solo','#gdSolo','#ffa800'],['▶','#gdMulti','#66ff00']].forEach(([t,id,col])=>B(r2,t,()=>{window.__mode='sword';q(id).click()}).style.background=col);},
+ const c2=E('div',g),t2=E('div',c2,'','');t2.style.cssText=th.style.cssText;t2.style.backgroundImage='url(/thumb-sword.jpg)';const r2=E('div',c2,'bar');E('span',r2,'','Sword Fight');
+ [['Play solo','#gdSolo','#ffa800'],['▶','#gdMulti','#66ff00']].forEach(([t,id,col])=>B(r2,t,()=>{window.__mode='sword';q(id).click()}).style.background=col);
+ B(r2,'⋮',()=>window.__ddDetails('Sword Fight','DEDONNI CO.','/thumb-sword.jpg',[['Play solo',()=>{window.__mode='sword';q('#gdSolo').click()}],['Multiplayer',()=>{window.__mode='sword';q('#gdMulti').click()}]])).style.background='#c0c0c0';},
 avatar(){
  const w=E('div',main);w.id='nuAv';const l=E('div',w);l.id='nuLeft';const rt=E('div',w);rt.id='nuRight';rt.append(q('#avatarPreviewWrap'));
  E('h2',l,'title','Your avatar');const pick=n=>{cat=n;go('avatar')};
@@ -3815,13 +3857,13 @@ go('home');
 #studio.gm #lockBtn{display:block;position:absolute;right:42px;bottom:215px;width:58px;height:58px;border-radius:50%;background:#909090;border:3px solid #000;color:#000;font-size:34px;line-height:48px;padding:0;z-index:30}
 #studio.gm #lockBtn.on{background:#00f0e0}
 #studio{--u:clamp(.65px,calc(100vmin / 768),1.3px)}
-#studio.net #gmMenuBtn{display:none!important}
+#studio.gm #gmMenuBtn{display:none!important}
 #netTop{position:absolute;z-index:100;display:none;left:calc(var(--u)*18);top:calc(var(--u)*25);height:calc(var(--u)*83);padding:0 calc(var(--u)*20) 0 calc(var(--u)*16);gap:calc(var(--u)*21);align-items:center;background:#000;border-radius:3px}
 #netTop button{width:calc(var(--u)*61);height:calc(var(--u)*54);padding:0;background:#737373;border:1px solid #ccc;border-radius:0}
-#netUi{position:absolute;z-index:100;display:none;left:calc(var(--u)*23);top:calc(var(--u)*131);width:min(calc(var(--u)*432),70vw);font:14px -apple-system,Arial,sans-serif;font-weight:600;color:#000}
-#netChat{background:#909090;border:3px solid #000;padding:calc(var(--u)*16) calc(var(--u)*8) calc(var(--u)*10) calc(var(--u)*16)}
-#netLog{height:calc(var(--u)*190);overflow-y:auto;margin-bottom:8px;word-break:break-word}
-#netLog div{margin-bottom:calc(var(--u)*16)}
+#netUi{position:absolute;z-index:100;display:none;left:calc(var(--u)*23);top:calc(var(--u)*131);width:min(calc(var(--u)*300),46vw);font:12px -apple-system,Arial,sans-serif;font-weight:600;color:#000}
+#netChat{background:#909090;border:3px solid #000;padding:calc(var(--u)*8)}
+#netLog{height:min(calc(var(--u)*105),22vh);overflow-y:auto;margin-bottom:8px;word-break:break-word}
+#netLog div{margin-bottom:calc(var(--u)*6)}
 #netBar{display:flex;height:calc(var(--u)*36);min-height:30px;border:3px solid #000}
 #netBar input{flex:1;min-width:0;font-size:16px;padding:0 6px;background:#c6c6c6;border:0;border-radius:0}
 #netBar button{width:calc(var(--u)*36);min-width:30px;padding:3px;background:#fff;border:0;border-left:3px solid #000;border-radius:0}
@@ -3875,5 +3917,6 @@ setInterval(draw,300);})();
 <script src="friends.js"></script>
 <script src="home.js"></script>
 <script src="social.js"></script>
+<script src="loading.js"></script>
 </body>
 </html>

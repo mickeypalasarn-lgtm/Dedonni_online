@@ -168,8 +168,9 @@
   function leave() {
     const old = ws; ws = null; N.on = false; N.round = null; lookText = '';
     if (old) { old.onclose = old.onmessage = old.onopen = null; old.close(); }
-    Object.keys(peers).forEach(drop); voiceOff();
+    Object.keys(peers).forEach(drop); voiceOff(); log.innerHTML = ''; wait.textContent = '';
   }
+  N.stop = () => { N.kicked = null; leave(); };
   addEventListener('pagehide', leave);
   function connect() {
     if (!N.on || (ws && ws.readyState < 2)) return;
@@ -196,22 +197,35 @@
         if (isNew) lookText = ''; // send my look back so a new player sees me
       } else if (p.o) { api.apply(p.o, m); showSpeaker(p, p.o, m.v); }
     };
-    ws.onclose = () => { Object.keys(peers).forEach(drop); voiceOff(); line('Disconnected. Reconnecting…'); setTimeout(connect, 3000); };
+    ws.onclose = ev => { Object.keys(peers).forEach(drop); voiceOff(); if (ev.code === 4001 && N.kicked) return N.kicked(); line('Disconnected. Reconnecting…'); setTimeout(connect, 3000); };
     ws.onopen = () => { lookText = ''; line('Joined room ' + room); };
   }
-  let ticking = false;
+  let ticking = true;
+  requestAnimationFrame(tick); // the menu button is needed in solo games too
+  // published games: join the same room system as the built-in games
+  N.ready = () => !!ws && ws.readyState === 1;
+  N.join = (r, kicked) => {
+    let user = '';
+    try { user = JSON.parse(localStorage.getItem('dd_accounts'))[localStorage.getItem('dd_session')].name; } catch (e) {}
+    if (ws) leave();
+    name = user || window.__guest(); room = r; N.on = true; N.kicked = kicked;
+    N.peers = peers; N.name = name; N.kill = to => send({ t: 'hit', to, k: 1 }); N.hit = (to, dmg) => send({ t: 'hit', to, dmg });
+    connect(); if (!ticking) { ticking = true; tick(); }
+  };
   function tick() {
     requestAnimationFrame(tick); frames++;
-    const api = window.__ddNet, me = api.player(), now = Date.now();
-    ui.style.display = me ? 'block' : 'none'; top.style.display = me ? 'flex' : 'none';
+    const api = window.__ddNet, me = api && api.player(), now = Date.now();
+    ui.style.display = me && N.on ? 'block' : 'none'; top.style.display = me ? 'flex' : 'none';
     $('#studio').classList.toggle('net', !!me && !!ws);
     mine = mine || {};
     const voice = talkState(); if (me) showSpeaker(mine, null, voice);
     if (!me || !document.getElementById('studio').classList.contains('gm')) { if (ws) leave(); ui.style.display = top.style.display = 'none'; $('#studio').classList.remove('net'); return; }
+    [...top.children].slice(1).forEach(b => { b.style.display = N.on ? '' : 'none'; });
+    if (!N.on) return;
     Object.keys(peers).forEach(pid => { if (peers[pid].seen && now - peers[pid].seen > 6000) drop(pid); }); // frozen or vanished players
     const t = now + offset, seed = Math.floor(t / 82000), e = (t % 82000) / 1000;
     let h = seed; for (const c of room) h = (h * 31 + c.charCodeAt(0)) % 100003;
-    if (!api.round(KINDS[h % KINDS.length], e, seed) && e >= 5) wait.textContent = 'Next round in ' + Math.ceil(82 - e) + 's';
+    if (!room.startsWith('g:') && !api.round(KINDS[h % KINDS.length], e, seed) && e >= 5) wait.textContent = 'Next round in ' + Math.ceil(82 - e) + 's';
     else wait.textContent = '';
     N.host = !Object.entries(peers).some(([pid, p]) => +pid < id && now - p.seen < 2000);
     if (N.host && now - lastParts > 150) { lastParts = now; const list = api.parts(); if (list) send({ t: 'parts', seed: N.round, list }); }
@@ -236,8 +250,10 @@
     N.on = true;
     if (window.__mode === 'sword') room = ('s:' + room).slice(0, 20);
     N.peers = peers; N.name = name; N.kill = to => send({ t: 'hit', to, k: 1 }); N.hit = (to, dmg) => send({ t: 'hit', to, dmg });
-    window.__ddGame.start();
-    if (ws) leave(); N.on = true; connect(); if (!ticking) { ticking = true; tick(); }
+    window.__ddLoad(window.__mode === 'sword' ? 'Sword Fight' : 'Disaster Survival', 'DEDONNI CO.', () => {
+      window.__ddGame.start();
+      if (ws) leave(); N.on = true; connect(); if (!ticking) { ticking = true; tick(); }
+    }, () => ws && ws.readyState === 1);
   };
   $('#gdSolo').addEventListener('click', () => { if (N.on) location.reload(); });
 

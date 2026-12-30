@@ -2,7 +2,7 @@ const http = require('http'), fs = require('fs'), path = require('path');
 const { WebSocketServer } = require('ws');
 const PUB = path.join(__dirname, 'public');
 const ROOT = fs.existsSync(PUB) ? PUB : __dirname;
-const FILES = { '/': ['index.html', 'text/html'], '/index.html': ['index.html', 'text/html'], '/net.js': ['net.js', 'text/javascript'], '/games.js': ['games.js', 'text/javascript'], '/friends.js': ['friends.js', 'text/javascript'], '/home.js': ['home.js', 'text/javascript'], '/account.js': ['account.js', 'text/javascript'], '/social.js': ['social.js', 'text/javascript'] };
+const FILES = { '/': ['index.html', 'text/html'], '/index.html': ['index.html', 'text/html'], '/net.js': ['net.js', 'text/javascript'], '/games.js': ['games.js', 'text/javascript'], '/friends.js': ['friends.js', 'text/javascript'], '/home.js': ['home.js', 'text/javascript'], '/account.js': ['account.js', 'text/javascript'], '/social.js': ['social.js', 'text/javascript'], '/loading.js': ['loading.js', 'text/javascript'], '/thumb-disaster.jpg': ['thumb-disaster.jpg', 'image/jpeg'], '/thumb-sword.jpg': ['thumb-sword.jpg', 'image/jpeg'], '/thumb-none.jpg': ['thumb-none.jpg', 'image/jpeg'] };
 const crypto = require('crypto');
 const db = require('./db');
 const games = {}, users = {};
@@ -319,7 +319,7 @@ function api(req, res) {
     let linked = false;
     if (user) Object.values(games).forEach(x => { if (!x.uid && x.owner === sha(key)) { x.uid = user.id; linked = true; } });
     if (linked) store();
-    return send(200, Object.entries(games).map(([i, x]) => ({ id: i, name: x.name, author: x.author, face: x.face, skin: x.skin, uid: x.uid, pv: users[x.uid]?.pv, off: x.off, mine: mine(x), players: inGame(i).length })));
+    return send(200, Object.entries(games).map(([i, x]) => ({ id: i, name: x.name, author: x.author, face: x.face, skin: x.skin, uid: x.uid, img: x.img, pv: users[x.uid]?.pv, off: x.off, mine: mine(x), players: inGame(i).length })));
   }
   if (key.length < 16 || (g && !mine(g))) return send(403, { error: 'Only the owner can do that' });
   if (g && req.method === 'DELETE') { kick(id); delete games[id]; store(); return send(200, {}); }
@@ -329,6 +329,10 @@ function api(req, res) {
   req.on('end', () => {
     try {
       const b = JSON.parse(Buffer.concat(chunks));
+      if (g && action === 'thumb') {
+        if (!/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]{1,90000}$/.test(b.img)) return send(400, { error: 'Picture is too big or not valid' });
+        g.img = b.img; store(); return send(200, { id });
+      }
       if (!Array.isArray(JSON.parse(b.data).items)) throw 0;
       if (g && req.method === 'PUT') { g.data = b.data; kick(id); store(); return send(200, { id }); }
       if (req.method !== 'POST' || id) return send(400, { error: 'Bad request' });

@@ -114,20 +114,20 @@
       circle(pic(row, 44), g.face, g.skin, { id: g.uid, pv: g.pv });
       el('div', row, 'flex:1;min-width:120px', `${g.name} by ${g.author}. ${g.off ? 'Shut down' : g.players + ' playing'}`);
       if (updating) return button(row, 'Update', '#5f1', async () => { if (!confirm('Replace "' + g.name + '" with this project?')) return; await call('/' + g.id, 'PUT', { data: updating }); alert('Updated'); panel.style.display = 'none'; });
-      if (!g.off) button(row, 'Play', '#6af', () => { if (g.mine || confirm('This game was made by another player and its scripts can access your saved data on this site. Play it only if you trust them.')) return play(g.id); });
+      if (!g.off) button(row, 'Play', '#6af', () => { if (g.mine || confirm('This game was made by another player and its scripts can access your saved data on this site. Play it only if you trust them.')) return play(g); });
       if (!g.mine) return;
       button(row, g.off ? 'Start server' : 'Shut down', '#fa0', async () => { await call('/' + g.id + '/shutdown', 'POST'); await list(); });
       button(row, 'Delete', '#f55', async () => { if (!confirm('Delete "' + g.name + '" for everyone?')) return; await call('/' + g.id, 'DELETE'); await list(); });
     });
   }
 
-  async function play(id) {
-    const { data } = await call('/' + id);
-    panel.style.display = 'none'; window.__ddStudio.play(data);
-    const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/?room=g:' + id);
-    const leave = () => { ws.onclose = null; ws.close(); exit.remove(); window.__ddStudio.leave(); };
-    const exit = button(document.body, 'Leave game', '#fff', leave); exit.style.cssText += ';position:fixed;top:8px;right:8px;z-index:9001';
-    ws.onclose = e => { leave(); alert(e.code === 4001 ? 'The owner shut down, updated or deleted this game.' : 'Disconnected from the server.'); };
+  async function play(g, solo) {
+    panel.style.display = 'none';
+    window.__ddLoad(g.name, g.author, async () => {
+      const { data } = await call('/' + g.id);
+      window.__ddStudio.play(data);
+      if (!solo) window.__net.join('g:' + g.id, () => { window.__ddLoad.stop(); window.__ddStudio.leave(); alert('The owner shut down, updated or deleted this game.'); });
+    }, () => solo || window.__net.ready());
   }
 
   window.__ddPublish = async (data, out) => {
@@ -137,7 +137,7 @@
       await call('', 'POST', Object.assign({ name, data }, me())); out('Published online: ' + name); await list();
     } catch (e) { alert('Publish failed: ' + e.message); }
   };
-  window.__ddGames = { fetch: () => call(''), list, play: g => {
-    if (g.mine || confirm('This game was made by another player and its scripts can access your saved data on this site. Play it only if you trust them.')) play(g.id).catch(e => alert(e.message));
+  window.__ddGames = { fetch: () => call(''), list, play: (g, solo) => {
+    if (g.mine || confirm('This game was made by another player and its scripts can access your saved data on this site. Play it only if you trust them.')) play(g, solo).catch(e => alert(e.message));
   } };
 })();
