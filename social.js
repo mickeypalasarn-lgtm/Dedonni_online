@@ -16,7 +16,7 @@
     const user = who();
     let s = null;
     if (user) s = await api('state', { nick: nick() }).catch(() => null);
-    if (user === who()) { state = s; draw(); }
+    if (user === who()) { state = s; if (s) window.__bwAvatar.setBought(s.owned || []); draw(); }
   }
   function draw() {
     const hi = $('#nuHi'), main = hi && hi.parentNode;
@@ -104,7 +104,8 @@
     input.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') send().catch(x => alert(x.message)); };
     load(); timer = setInterval(load, 2500);
   }
-  window.__ddSocial = { menu };
+  async function buy(item, pay) { const user = who(), s = await api('buy', { item, pay }); if (user !== who()) return; state = s; window.__bwAvatar.setBought(s.owned); draw(); }
+  window.__ddSocial = { menu, buy };
   setInterval(draw, 700);
   setInterval(poll, 5000); poll();
 })();

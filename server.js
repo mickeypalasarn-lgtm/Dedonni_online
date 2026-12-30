@@ -41,6 +41,9 @@ async function sendVerification(u, code) {
 
 const lastSeen = {}; // who is online, kept in memory only
 const WEEK = 7 * 86400000, REWARD = 10, RATE = 100;
+// Faces that cost money. Prices must match PAID_FACES in public/index.html.
+const PAID = { dd_slant: { coins: 20 }, dd_nervous: { coins: 20 }, dd_mouthless: { coins: 70, ingots: 1 }, dd_chill: { coins: 10 }, dd_grumpy: { coins: 200, ingots: 3, limited: true } };
+const wearable = (u, face) => Object.hasOwn(PAID, face) && !(u && (u.owned || []).includes(face)) ? 'default_smile' : face;
 const fails = {}; // wrong password attempts per name, to slow down guessing
 async function auth(b, key) {
   const name = String(b.name), pw = String(b.password), low = name.toLowerCase();
@@ -151,6 +154,14 @@ function userApi(req, res) {
           if (typeof b.nick === 'string' && b.nick.slice(0, 30) !== me.nick) { me.nick = b.nick.slice(0, 30); save(); }
         } else if (b.op === 'claim') {
           if (now - (me.claimedAt || 0) >= WEEK) { me.coins = (me.coins || 0) + REWARD; me.claimedAt = now; save(); }
+        } else if (b.op === 'buy') {
+          const item = String(b.item), pay = b.pay === 'ingots' ? 'ingots' : 'coins';
+          const price = Object.hasOwn(PAID, item) && PAID[item][pay];
+          if (!price) return send(400, { error: 'That item cannot be bought that way' });
+          if (!(me.owned || []).includes(item)) { // never charge twice
+            if ((me[pay] || 0) < price) return send(400, { error: 'You need ' + price + (pay === 'coins' ? ' Dedocoins' : ' Dedoingots') });
+            me[pay] -= price; me.owned = (me.owned || []).concat(item); save();
+          }
         } else if (b.op === 'convert') {
           if ((me.coins || 0) < RATE) return send(400, { error: 'You need ' + RATE + ' Dedocoins' });
           me.coins -= RATE; me.ingots = (me.ingots || 0) + 1; save();
@@ -167,7 +178,7 @@ function userApi(req, res) {
           }
           return send(200, { messages: (me.chats || {})[o.id] || [] });
         }
-        send(200, { id: me.id, coins: me.coins || 0, ingots: me.ingots || 0, canClaim: now - (me.claimedAt || 0) >= WEEK, online: me.friends.filter(isOn) });
+        send(200, { id: me.id, coins: me.coins || 0, ingots: me.ingots || 0, owned: me.owned || [], canClaim: now - (me.claimedAt || 0) >= WEEK, online: me.friends.filter(isOn) });
       } catch (e) { send(400, { error: 'Bad request' }); }
     });
     return;
@@ -288,7 +299,7 @@ function userApi(req, res) {
           if (id > 5000) return send(429, { error: 'User limit reached' });
           u = users[id] = { id, name, owner: sha(key), friends: [], incoming: [] };
         }
-        u.face = String(b.face).slice(0, 30); u.skin = Number(b.skin) || 0xf5cd30; u.torso = Number(b.torso ?? 0x0d69ac) || 0; u.arms = Number(b.arms ?? u.skin) || 0;
+        u.face = wearable(u, String(b.face).slice(0, 30)); u.skin = Number(b.skin) || 0xf5cd30; u.torso = Number(b.torso ?? 0x0d69ac) || 0; u.arms = Number(b.arms ?? u.skin) || 0;
         if (JSON.stringify(u) !== before) save(); // games check often, so only save real changes
         const pick = ids => ids.map(i => card(users[i]));
         send(200, { id: u.id, friends: pick(u.friends), incoming: pick(u.incoming), sent: Object.values(users).filter(x => x.incoming.includes(u.id)).map(x => x.id) });
@@ -338,7 +349,7 @@ function api(req, res) {
       if (req.method !== 'POST' || id) return send(400, { error: 'Bad request' });
       if (Object.keys(games).length >= 200 || Object.values(games).filter(mine).length >= 10) return send(429, { error: 'Game limit reached' });
       const n = crypto.randomBytes(4).toString('hex');
-      games[n] = { uid: user ? user.id : 0, owner: sha(key), name: String(b.name || 'Untitled').slice(0, 30), author: String(b.author || 'Guest').slice(0, 16), face: String(b.face).slice(0, 30), skin: Number(b.skin) || 0xf5cd30, data: b.data };
+      games[n] = { uid: user ? user.id : 0, owner: sha(key), name: String(b.name || 'Untitled').slice(0, 30), author: String(b.author || 'Guest').slice(0, 16), face: wearable(user, String(b.face).slice(0, 30)), skin: Number(b.skin) || 0xf5cd30, data: b.data };
       store(); send(200, { id: n });
     } catch (e) { send(400, { error: 'Could not save the game' }); }
   });
