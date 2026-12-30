@@ -17,7 +17,7 @@ const nodemailer = require('nodemailer');
 const gmailUser = String(process.env.GMAIL_USER || '').trim();
 const gmailPass = String(process.env.GMAIL_APP_PASSWORD || '').replace(/\s+/g, '');
 const mailer = gmailUser && gmailPass ? nodemailer.createTransport({ service: 'gmail', auth: { user: gmailUser, pass: gmailPass } }) : null;
-const codeSecret = process.env.EMAIL_CODE_SECRET || '';
+const codeSecret = (process.env.EMAIL_CODE_SECRET || '').length >= 32 ? process.env.EMAIL_CODE_SECRET : process.env.MAIL_SCRIPT_SECRET ? crypto.createHash('sha256').update('code:' + process.env.MAIL_SCRIPT_SECRET).digest('hex') : '';
 // HTTPS relay (Google Apps Script). Works on hosts that block SMTP, such as Render free.
 const relayUrl = String(process.env.MAIL_SCRIPT_URL || '').trim(), relaySecret = process.env.MAIL_SCRIPT_SECRET || '';
 const mailReady = !!((relayUrl && relaySecret) || mailer);
