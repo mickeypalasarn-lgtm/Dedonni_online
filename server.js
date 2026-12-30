@@ -14,14 +14,16 @@ const has = (u, h) => u.owner === h || (u.keys || []).includes(h);
 const byKey = k => k ? Object.values(users).find(u => u.verified !== false && has(u, sha(k))) : null;
 const scrypt = require('util').promisify(crypto.scrypt);
 const nodemailer = require('nodemailer');
-const mailer = process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD ? nodemailer.createTransport({ service: 'gmail', auth: { user: process.env.GMAIL_USER, pass: process.env.GMAIL_APP_PASSWORD } }) : null;
+const gmailUser = String(process.env.GMAIL_USER || '').trim();
+const gmailPass = String(process.env.GMAIL_APP_PASSWORD || '').replace(/\s+/g, '');
+const mailer = gmailUser && gmailPass ? nodemailer.createTransport({ service: 'gmail', auth: { user: gmailUser, pass: gmailPass } }) : null;
 const codeSecret = process.env.EMAIL_CODE_SECRET || '';
 const makeCode = () => String(crypto.randomInt(0, 1000000)).padStart(6, '0');
 const codeDigest = (name, code) => crypto.createHmac('sha256', codeSecret).update(name.toLowerCase() + ':' + code).digest();
 async function sendVerification(u, code) {
   if (!mailer || codeSecret.length < 32) throw Error('Email is not configured. Set GMAIL_USER, GMAIL_APP_PASSWORD and EMAIL_CODE_SECRET.');
   await mailer.sendMail({
-    from: { name: 'DEDONNI CO.', address: process.env.GMAIL_USER },
+    from: { name: 'DEDONNI CO.', address: gmailUser },
     to: u.email,
     subject: 'Your Dedonni verification code',
     text: `Hello ${u.name},\n\nYour Dedonni verification code is ${code}. It expires in 10 minutes.\n\nIf you did not create this account, you can ignore this email.\n\nDEDONNI CO. — Account Services`,
@@ -98,6 +100,56 @@ function userApi(req, res) {
     return send(200, q ? all.filter(u => String(u.id) === q || u.name.toLowerCase().includes(q)).slice(0, 20).map(card) : []);
   }
   if (req.method !== 'POST' || key.length < 16) return send(403, { error: 'Log in first' });
+  // Start changing the recovery email. The new address is not saved until its code is verified.
+  if (action === 'email-start') {
+    if (!me) return send(403, { error: 'Log in with your account before changing email' });
+    let body = ''; req.on('data', c => { body += c; if (body.length > 2000) req.destroy(); });
+    req.on('end', async () => {
+      try {
+        const b = JSON.parse(body), email = String(b.email || '').trim().toLowerCase();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return send(400, { error: 'Enter a valid email address' });
+        if (!mailer || codeSecret.length < 32) return send(503, { error: 'Email sender is not configured on the server' });
+        if (Object.values(users).some(x => x.id !== me.id && x.email && x.email.toLowerCase() === email)) return send(409, { error: 'That email is already registered' });
+        if (me.email && me.email.toLowerCase() === email && me.verified) return send(400, { error: 'That email is already verified on your account' });
+        if (Date.now() - (me.emailVerifySentAt || 0) < 60000) return send(429, { error: 'Please wait 60 seconds before requesting another code' });
+        const code = makeCode();
+        me.pendingEmail = email;
+        me.emailVerifyHash = codeDigest(me.name, code).toString('hex');
+        me.emailVerifyExpires = Date.now() + 10 * 60 * 1000;
+        me.emailVerifyAttempts = 0;
+        me.emailVerifySentAt = Date.now();
+        try {
+          await sendVerification({ name: me.name, email }, code);
+          save();
+          return send(200, { sent: true, email });
+        } catch (e) {
+          delete me.pendingEmail; delete me.emailVerifyHash; delete me.emailVerifyExpires; delete me.emailVerifyAttempts; delete me.emailVerifySentAt;
+          console.error('Email-change verification failed:', e.message);
+          return send(503, { error: 'Gmail could not send the message. Check Render logs and Gmail credentials.' });
+        }
+      } catch (e) { return send(400, { error: 'Bad email request' }); }
+    });
+    return;
+  }
+  if (action === 'email-verify') {
+    if (!me) return send(403, { error: 'Log in with your account before changing email' });
+    let body = ''; req.on('data', c => { body += c; if (body.length > 1000) req.destroy(); });
+    req.on('end', () => {
+      try {
+        const b = JSON.parse(body), code = String(b.code || '').trim();
+        if (!me.pendingEmail || !me.emailVerifyHash) return send(404, { error: 'No pending email change. Request a new code.' });
+        if (me.emailVerifyExpires < Date.now()) return send(410, { error: 'Code expired. Request a new code.' });
+        if (me.emailVerifyAttempts >= 5) return send(429, { error: 'Too many incorrect codes. Request a new code.' });
+        if (!/^\d{6}$/.test(code)) { me.emailVerifyAttempts++; save(); return send(400, { error: 'Enter the 6-digit code' }); }
+        const actual = codeDigest(me.name, code), expected = Buffer.from(me.emailVerifyHash, 'hex');
+        if (actual.length !== expected.length || !crypto.timingSafeEqual(actual, expected)) { me.emailVerifyAttempts++; save(); return send(400, { error: 'Incorrect verification code' }); }
+        me.email = me.pendingEmail; me.verified = true;
+        delete me.pendingEmail; delete me.emailVerifyHash; delete me.emailVerifyExpires; delete me.emailVerifyAttempts; delete me.emailVerifySentAt;
+        save(); return send(200, { verified: true, email: me.email });
+      } catch (e) { return send(400, { error: 'Bad verification request' }); }
+    });
+    return;
+  }
   if (action === 'verify') {
     let body = ''; req.on('data', c => { body += c; if (body.length > 1000) req.destroy(); });
     req.on('end', async () => {
@@ -255,5 +307,6 @@ setInterval(() => wss.clients.forEach(ws => { if (!ws.alive) return ws.terminate
 // load saved data first; stop if that fails, so new data never overwrites old
 Promise.all([db.load('games', games), db.load('users', users)])
   .then(() => console.log(process.env.SUPABASE_URL && process.env.SUPABASE_KEY ? 'Accounts are saved in Supabase' : 'WARNING: Supabase is not set up, accounts are lost on redeploy'))
+  .then(async () => { if (!mailer) console.error('Gmail sender disabled: GMAIL_USER or GMAIL_APP_PASSWORD is missing'); else { try { await mailer.verify(); console.log('Gmail SMTP connection verified'); } catch (e) { console.error('Gmail SMTP connection failed:', e.message); } } })
   .then(() => server.listen(process.env.PORT || 3000, () => console.log('Dedonni server running')))
   .catch(e => { console.error(e.message); process.exit(1); });
