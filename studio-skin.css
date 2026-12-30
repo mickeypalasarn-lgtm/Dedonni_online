@@ -1,0 +1,42 @@
+#studio{--bg:#14161c;--pn:#1c1f27;--ln:#2e323d;--tx:#e6e8ee;--mu:#9aa0ad;--or:#ff9f1c;--bl:#1f6feb;background:var(--bg);color:var(--tx);font:13px system-ui,-apple-system,sans-serif}
+#skHead{display:flex;align-items:center;gap:8px;padding:8px 14px;border-bottom:1px solid var(--ln);font-weight:700;font-size:16px;flex:none}
+#skHead i{width:18px;height:20px;background:var(--or);clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
+#studio.gm #skHead{display:none}
+#stuTop{background:var(--pn);border-bottom:1px solid var(--ln);gap:2px;padding:6px 8px;align-items:stretch}
+#stuTop>button,#stuTools button{flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;width:auto!important;min-width:56px;height:58px!important;padding:4px 8px;background:transparent!important;border:0!important;border-radius:8px!important;color:var(--tx)!important;font:12px system-ui,sans-serif!important}
+#stuTop button:active,#stuTools button:active{background:#333845!important}
+#studio button:focus-visible{outline:2px solid var(--or)}
+#stuTop button::before,#stuTools button::before{content:"";width:24px;height:24px;background:currentColor;-webkit-mask:var(--i) center/contain no-repeat;mask:var(--i) center/contain no-repeat}
+#stuTools{position:static;display:flex;flex-wrap:nowrap;max-width:none;gap:2px;border-inline:1px solid var(--ln);padding:0 8px;margin:0 6px;flex:none}
+#stuTools button.on{background:var(--bl)!important}
+#stuTools button:not([data-t]){font-size:0!important}
+#sTest,#sPlayer{font-size:0!important}#sTest::after,#sPlayer::after{content:attr(data-l);font-size:12px}
+#sTest::before{background:#2ecc55!important}#sTest.stop::before,#sPlayer.stop::before{background:#ff453a!important}
+#sPlayer::before,#sPub::before{background:#3b9cff!important}
+#sPub{order:1}#sClose{order:2;margin-left:auto!important}
+#stuExp{order:-1;background:var(--pn);color:var(--tx);border:0;border-right:1px solid var(--ln);width:250px;padding:8px}
+#stuExp input{background:var(--bg)!important;color:var(--tx);border:1px solid var(--ln)!important;border-radius:6px}
+#stuExp .xr{background:transparent;border:0;margin:0;border-radius:5px}#stuExp .xr.on{background:var(--bl)}
+#stuExp .xn{font-weight:500;font-size:13px}#stuExp .xg{color:var(--mu)}
+#stuExp .xb{background:transparent;border:0;color:var(--mu)}#stuExp .xr.on .xb{color:#fff}#stuExp .xb.red{color:#ff6b61}
+#stuBot,#stuOut,#stuMk,#stuProps{background:var(--pn);color:var(--tx)}
+#stuTabs{background:var(--bg);border-bottom:1px solid var(--ln)}
+#stuTabs button{flex:0 0 auto;padding:10px 18px;background:transparent;color:var(--mu);font-weight:600}
+#stuTabs button.on{background:var(--pn);color:var(--or);box-shadow:inset 0 -2px var(--or)}
+#stuProps .ph,#stuProps .ps{background:#252935;color:var(--tx);padding:7px 10px}
+#stuProps .pr{border-color:var(--ln);min-height:32px;padding:3px 10px}
+#stuProps .pl,#stuProps .pv{color:var(--tx)}
+#stuProps input:not([type=color]):not([type=checkbox]),#stuProps select,#stuProps textarea,#stuProps .pb{background:var(--bg);color:var(--tx);border:1px solid var(--ln);border-radius:5px;padding:4px 6px}
+#stuModal>div{background:var(--pn);color:var(--tx);border:1px solid var(--ln);border-radius:12px;padding:16px;width:min(520px,92%);max-height:85%;overflow:auto;box-shadow:0 20px 60px #000a}
+#stuModal h3{font-size:16px}
+#stuMb button{background:#252935;color:var(--tx);border:1px solid var(--ln);border-radius:8px;font-weight:600}
+#stuMb button:active{border-color:var(--or)}#stuMb .cx{background:var(--or);color:#000}
+#stuMb.ins{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr))}
+#stuMb.ins button:not(.cx){min-height:76px;font-size:12px;overflow-wrap:anywhere}
+#stuMb.ins button:not(.cx)::before{content:attr(data-g);display:block;font-size:28px;margin-bottom:4px}
+#stuMb.ins .cx{grid-column:1/-1}
+#studio.wide>#stuMid>#stuProps{display:block!important;width:270px;flex:none;border-left:1px solid var(--ln);overflow:auto}
+#studio.wide #stuTabs [data-p=props],#studio.wide #anDock{display:none}
+#studio.wide #stuBot{height:30vh}
+#studio.wide.sd #stuMid{margin-right:0}#studio.wide.sd #stuBot{position:static;width:auto;border:0}
+#studio.wide.gm #stuProps{display:none!important}
